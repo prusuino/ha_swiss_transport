@@ -48,9 +48,9 @@ async def test_code_is_checked_on_every_load(hass: HomeAssistant, hass_client_no
 async def test_only_the_named_files_are_served(hass: HomeAssistant, hass_client_no_auth, tmp_path: Path) -> None:
     assert await async_setup_component(hass, "http", {})
     await async_serve_files(hass, "/y_files", _directory(tmp_path), files=["card.js", "gone.js"])
+    await async_serve_files(hass, "/z_files", tmp_path)
     client = await hass_client_no_auth()
     assert (await client.get("/y_files/card.js")).status == 200
     assert (await client.get("/y_files/notes.txt")).status == 404
     # an image without a rule of its own gets no Cache-Control
-    await async_serve_files(hass, "/z_files", tmp_path)
     assert "Cache-Control" not in (await client.get("/z_files/icons/sun.svg")).headers
