@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.18.2 — 2026-11-30
 
 - **The card updates itself.** The card file is now served so that the browser asks Home Assistant on every page load whether it has changed, and loads it again only when it has. After an update of the integration the new card is there with the next page load, without a hard reload. The resource URL needs no `?v=…`; existing resource entries keep working.
 
