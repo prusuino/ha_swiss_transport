@@ -110,7 +110,7 @@ async def test_card_and_its_files_are_served(hass: HomeAssistant, api: FakeApi, 
     card = await client.get(CARD_URL_BASE)
     assert card.status == 200
     assert "customElements.define" in await card.text()
-    assert "Cache-Control" not in card.headers
+    assert card.headers["Cache-Control"] == "no-cache"
     for name in ("mode-train.svg", "mode-tram.svg", "mode-bus.svg", "mode-ship.svg", "mode-cableway.svg", "line-colors.json"):
         assert (await client.get(f"/{DOMAIN}_files/{name}")).status == 200, name
 
