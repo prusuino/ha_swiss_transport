@@ -1,0 +1,20 @@
+name: Translations
+
+# Compares every language file and strings.json with translations/en.json:
+# the same keys and the same {placeholders} in each text. A text that was
+# added in one language only fails here instead of showing up untranslated.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Compare the language files
+        run: python3 .github/scripts/check_translations.py

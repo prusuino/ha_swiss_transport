@@ -10,7 +10,7 @@ Open an issue with the *Bug report* form. The version of the integration, the Ho
 
 - Keep a pull request to one topic; a small one is reviewed faster.
 - Code, comments and commit messages are in English.
-- Texts shown in the interface live in `custom_components/swiss_transport/strings.json` and in `translations/` (de, en, fr, it). A new text needs an entry in each of them.
+- Texts shown in the interface live in `custom_components/swiss_transport/strings.json` and in `translations/` (de, en, fr, it). A new text needs an entry in each of them. `python .github/scripts/check_translations.py` checks it, and so does the *Translations* workflow on every pull request.
 - Run the tests before you push:
 
   ```
