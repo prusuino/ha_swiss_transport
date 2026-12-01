@@ -17,7 +17,6 @@ from homeassistant.util import dt as dt_util
 
 from .const import CONTROL_TIME_UNIQUE, CONTROLS_OWNER, DOMAIN, TIME_ENTITY_ID
 from .controls import controls_device_info
-from .localization import t
 
 
 # A local control without any I/O: no limit needed.
@@ -39,13 +38,12 @@ class SwissTransportTime(RestoreEntity, DateTimeEntity):
     """The dashboard-wide selected moment."""
 
     _attr_has_entity_name = True
-    _attr_icon = "mdi:clock-edit-outline"
     _attr_should_poll = False
+    _attr_translation_key = "time"
 
     def __init__(self, hass: HomeAssistant, entry: ConfigEntry) -> None:
         self._entry = entry
         self._value: datetime | None = None
-        self._attr_name = t("control_time_name", hass)
         self._attr_unique_id = CONTROL_TIME_UNIQUE
         self._attr_device_info = controls_device_info(hass)
         self.entity_id = TIME_ENTITY_ID

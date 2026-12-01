@@ -66,12 +66,18 @@ rules:
     comment: One device per entry.
   entity-category: done
   entity-device-class: done
-  entity-disabled-by-default: todo
+  entity-disabled-by-default:
+    status: done
+    comment: Every entity is a primary value - one sensor per board or connection and the two dashboard controls; there are no diagnostic or secondary entities to disable.
   entity-translations:
-    status: todo
-    comment: Entity names come from the integration's own localization helper, not from translation keys.
-  exception-translations: todo
-  icon-translations: done
+    status: done
+    comment: The sensors and the two controls take their names from translation keys (entity in strings.json), in German, English, French and Italian.
+  exception-translations:
+    status: done
+    comment: The UpdateFailed of both coordinators and every error of the actions carry a translation key (exceptions in strings.json).
+  icon-translations:
+    status: done
+    comment: Entity, trigger and condition icons are in icons.json.
   reconfiguration-flow: done
   repair-issues: done
   stale-devices:

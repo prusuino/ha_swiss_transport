@@ -1,8 +1,9 @@
-"""Runtime string localization (entity and device names).
+"""Runtime string localization (device names and config-flow labels).
 
-Home Assistant's built-in translation system only covers config/options flow
-text. Entity names and card content are set by this integration's code, so we
-do a minimal lookup here keyed by hass.config.language, falling back to English.
+Entity names come from Home Assistant's translation files (strings.json,
+translations/). The name of the controls device and the labels the config
+flow builds itself are set by this integration's code, so we do a minimal
+lookup here keyed by hass.config.language, falling back to English.
 """
 from __future__ import annotations
 
@@ -16,12 +17,6 @@ STRINGS: dict[str, dict[str, str]] = {
         "en": "Departures {station}",
         "fr": "Départs {station}",
         "it": "Partenze {station}",
-    },
-    "sensor_departures_name": {
-        "de": "Abfahrten",
-        "en": "Departures",
-        "fr": "Départs",
-        "it": "Partenze",
     },
     "mode_station": {
         "de": "Ankunfts-/Abfahrtstafel einer Haltestelle",
@@ -41,29 +36,11 @@ STRINGS: dict[str, dict[str, str]] = {
         "fr": "{frm} → {to}",
         "it": "{frm} → {to}",
     },
-    "sensor_connection_name": {
-        "de": "Verbindungen",
-        "en": "Connections",
-        "fr": "Liaisons",
-        "it": "Collegamenti",
-    },
     "controls_device_name": {
         "de": "ÖV Dashboard-Steuerung",
         "en": "Departures dashboard controls",
         "fr": "Commandes du tableau de bord",
         "it": "Controlli del cruscotto",
-    },
-    "control_time_name": {
-        "de": "ÖV Zeitpunkt",
-        "en": "Timetable moment",
-        "fr": "Moment horaire",
-        "it": "Momento orario",
-    },
-    "control_mode_name": {
-        "de": "ÖV Modus",
-        "en": "Timetable mode",
-        "fr": "Mode horaire",
-        "it": "Modalità orario",
     },
     "mode_all": {
         "de": "Alle",

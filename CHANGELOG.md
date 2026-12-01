@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- **Quality scale: Gold.** The integration now meets the Gold rules of the Home Assistant integration quality scale (before: Silver). The names of the sensors and of the two dashboard controls come from Home Assistant's translation files instead of the integration's own word list, their icons moved to `icons.json`, and the message of a failed refresh is translated into German, English, French and Italian, as the errors of the actions already were.
+- **What you notice: nearly nothing.** Entity ids, values, attributes and history stay as they are, so automations, dashboards and the bundled cards keep working. The names read as before, with the device in front: *Bern Departures*, *Bern → Thun Connections*. A name you set yourself is kept. The icons are the same, but they are no longer repeated as an `icon` attribute on the state. No entity is disabled by default, because each one is a primary value.
+
 ## 1.18.2 — 2026-11-30
 
 - **The card updates itself.** The card file is now served so that the browser asks Home Assistant on every page load whether it has changed, and loads it again only when it has. After an update of the integration the new card is there with the next page load, without a hard reload. The resource URL needs no `?v=…`; existing resource entries keep working.

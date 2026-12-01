@@ -767,6 +767,16 @@ def _resolve_ojp_token(hass: HomeAssistant, entry: ConfigEntry) -> str | None:
     return None
 
 
+def _update_failed(host: str, err: Exception) -> UpdateFailed:
+    """A failed refresh: the plain message for the log, the key for the translated one."""
+    return UpdateFailed(
+        f"{host} unreachable: {err}",
+        translation_domain=DOMAIN,
+        translation_key="update_failed",
+        translation_placeholders={"host": host, "error": str(err)},
+    )
+
+
 def _apply_rate_limit_backoff(
     coordinator: DataUpdateCoordinator, err: Exception, normal_seconds: int
 ) -> None:
@@ -885,7 +895,7 @@ class SwissTransportCoordinator(DataUpdateCoordinator[dict]):
         except Exception as err:
             _apply_rate_limit_backoff(self, err, UPDATE_INTERVAL_SECONDS)
             self.issues.failure("unreachable", {"host": "transport.opendata.ch"})
-            raise UpdateFailed(f"transport.opendata.ch unreachable: {err}") from err
+            raise _update_failed("transport.opendata.ch", err) from err
         self.issues.clear("unreachable")
         self.update_interval = timedelta(seconds=UPDATE_INTERVAL_SECONDS)
 
@@ -1018,7 +1028,7 @@ class SwissConnectionCoordinator(DataUpdateCoordinator[dict]):
         except Exception as err:
             _apply_rate_limit_backoff(self, err, CONNECTION_UPDATE_INTERVAL_SECONDS)
             self.issues.failure("unreachable", {"host": "transport.opendata.ch"})
-            raise UpdateFailed(f"transport.opendata.ch unreachable: {err}") from err
+            raise _update_failed("transport.opendata.ch", err) from err
         self.issues.clear("unreachable")
         self.update_interval = timedelta(seconds=CONNECTION_UPDATE_INTERVAL_SECONDS)
         board = self._watch_board()

@@ -68,13 +68,27 @@
     }
   },
   "entity": {
+    "datetime": {
+      "time": {
+        "name": "Moment horaire"
+      }
+    },
     "select": {
       "mode": {
+        "name": "Mode horaire",
         "state": {
           "live": "Live",
           "depart": "Départ",
           "arrive": "Arrivée"
         }
+      }
+    },
+    "sensor": {
+      "connections": {
+        "name": "Liaisons"
+      },
+      "departures": {
+        "name": "Départs"
       }
     }
   },
@@ -166,6 +180,9 @@
     },
     "rate_limited": {
       "message": "Le service d'horaires refuse d'autres requêtes pour le moment (trop de requêtes)."
+    },
+    "update_failed": {
+      "message": "Le service d'horaires {host} n'a pas pu être lu : {error}"
     }
   },
   "triggers": {

@@ -116,7 +116,8 @@ async def test_two_stops_with_the_same_name_get_different_entity_ids(hass: HomeA
 
 
 async def test_names_follow_the_language_of_home_assistant(hass: HomeAssistant, api: FakeApi) -> None:
-    hass.config.language = "de-CH"
+    # the names come from translations/de.json; Home Assistant offers "de", no regional variant
+    hass.config.language = "de"
     await setup(hass, add_board(hass))
     await setup(hass, add_connection(hass))
     assert hass.states.get(BOARD_ENTITY).attributes["friendly_name"] == "Bern Abfahrten"

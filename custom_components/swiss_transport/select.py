@@ -22,7 +22,6 @@ from .const import (
     MODES,
 )
 from .controls import controls_device_info
-from .localization import t
 
 
 # A local control without any I/O: no limit needed.
@@ -44,7 +43,6 @@ class SwissTransportModeSelect(RestoreEntity, SelectEntity):
     """Whether cards show the live board or the timetable for the chosen time."""
 
     _attr_has_entity_name = True
-    _attr_icon = "mdi:clock-time-four-outline"
     _attr_should_poll = False
     _attr_options = MODES
     _attr_translation_key = "mode"
@@ -52,7 +50,6 @@ class SwissTransportModeSelect(RestoreEntity, SelectEntity):
     def __init__(self, hass: HomeAssistant, entry: ConfigEntry) -> None:
         self._entry = entry
         self._current = MODE_LIVE
-        self._attr_name = t("control_mode_name", hass)
         self._attr_unique_id = CONTROL_MODE_UNIQUE
         self._attr_device_info = controls_device_info(hass)
         self.entity_id = MODE_ENTITY_ID

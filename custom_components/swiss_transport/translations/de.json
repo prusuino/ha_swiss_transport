@@ -68,13 +68,27 @@
     }
   },
   "entity": {
+    "datetime": {
+      "time": {
+        "name": "ÖV Zeitpunkt"
+      }
+    },
     "select": {
       "mode": {
+        "name": "ÖV Modus",
         "state": {
           "live": "Live",
           "depart": "Abfahrt",
           "arrive": "Ankunft"
         }
+      }
+    },
+    "sensor": {
+      "connections": {
+        "name": "Verbindungen"
+      },
+      "departures": {
+        "name": "Abfahrten"
       }
     }
   },
@@ -166,6 +180,9 @@
     },
     "rate_limited": {
       "message": "Der Fahrplandienst nimmt zurzeit keine weiteren Anfragen an (zu viele Anfragen)."
+    },
+    "update_failed": {
+      "message": "Der Fahrplandienst {host} konnte nicht gelesen werden: {error}"
     }
   },
   "triggers": {

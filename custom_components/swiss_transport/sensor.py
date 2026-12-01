@@ -27,7 +27,6 @@ from .const import (
 )
 from .coordinator import SwissConnectionCoordinator, SwissTransportCoordinator
 from .device import connection_device_info, device_info
-from .localization import t
 
 ATTRIBUTION = "Data: transport.opendata.ch (opentransportdata.swiss)"
 # The station board additionally resolves the address via OpenStreetMap and,
@@ -79,7 +78,7 @@ class SwissTransportDeparturesSensor(CoordinatorEntity[SwissTransportCoordinator
 
     _attr_has_entity_name = True
     _attr_device_class = SensorDeviceClass.TIMESTAMP
-    _attr_icon = "mdi:train"
+    _attr_translation_key = "departures"
     # The board changes with nearly every refresh; recorded, each one would
     # add a full copy of the list to the database. The attributes stay on the
     # live state for cards, templates, triggers and conditions.
@@ -101,7 +100,6 @@ class SwissTransportDeparturesSensor(CoordinatorEntity[SwissTransportCoordinator
         self._hass_ref = hass
         self._entry = entry
         name = entry.data.get(CONF_STATION_NAME) or entry.title
-        self._attr_name = t("sensor_departures_name", hass)
         self._attr_unique_id = f"{entry.entry_id}_departures"
         self._attr_device_info = device_info(hass, entry)
         self.entity_id = _suggested_entity_id(entry, name)
@@ -152,7 +150,7 @@ class SwissConnectionSensor(CoordinatorEntity[SwissConnectionCoordinator], Senso
     _attr_has_entity_name = True
     _attr_attribution = ATTRIBUTION
     _attr_device_class = SensorDeviceClass.TIMESTAMP
-    _attr_icon = "mdi:transit-connection-variant"
+    _attr_translation_key = "connections"
     # Not recorded, for the same reason as the departure board.
     _unrecorded_attributes = frozenset({"connections"})
 
@@ -164,7 +162,6 @@ class SwissConnectionSensor(CoordinatorEntity[SwissConnectionCoordinator], Senso
         self._entry = entry
         frm = entry.data.get(CONF_FROM_NAME) or ""
         to = entry.data.get(CONF_TO_NAME) or ""
-        self._attr_name = t("sensor_connection_name", hass)
         self._attr_unique_id = f"{entry.entry_id}_connections"
         self._attr_device_info = connection_device_info(hass, entry)
         self.entity_id = _suggested_entity_id(entry, frm, to)

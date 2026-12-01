@@ -68,13 +68,27 @@
     }
   },
   "entity": {
+    "datetime": {
+      "time": {
+        "name": "Momento orario"
+      }
+    },
     "select": {
       "mode": {
+        "name": "Modalità orario",
         "state": {
           "live": "Live",
           "depart": "Partenza",
           "arrive": "Arrivo"
         }
+      }
+    },
+    "sensor": {
+      "connections": {
+        "name": "Collegamenti"
+      },
+      "departures": {
+        "name": "Partenze"
       }
     }
   },
@@ -166,6 +180,9 @@
     },
     "rate_limited": {
       "message": "Il servizio orari al momento rifiuta altre richieste (troppe richieste)."
+    },
+    "update_failed": {
+      "message": "Impossibile leggere il servizio orari {host}: {error}"
     }
   },
   "triggers": {

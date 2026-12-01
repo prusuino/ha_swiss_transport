@@ -68,13 +68,27 @@
     }
   },
   "entity": {
+    "datetime": {
+      "time": {
+        "name": "Timetable moment"
+      }
+    },
     "select": {
       "mode": {
+        "name": "Timetable mode",
         "state": {
           "live": "Live",
           "depart": "Departure",
           "arrive": "Arrival"
         }
+      }
+    },
+    "sensor": {
+      "connections": {
+        "name": "Connections"
+      },
+      "departures": {
+        "name": "Departures"
       }
     }
   },
@@ -166,6 +180,9 @@
     },
     "rate_limited": {
       "message": "The timetable service is refusing further requests for now (too many requests)."
+    },
+    "update_failed": {
+      "message": "The timetable service at {host} could not be read: {error}"
     }
   },
   "triggers": {
