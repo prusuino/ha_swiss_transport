@@ -3,7 +3,7 @@
 ![Swiss Transport](docs/readme-header.png)
 
 [![marketplace_badge](https://img.shields.io/badge/Marketplace-Default-41BDF5.svg)](https://hacs.xyz/docs/marketplace/)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://github.com/prusuino/ha_swiss_transport/blob/main/LICENSE)
 [![Release](https://img.shields.io/github/v/release/prusuino/ha_swiss_transport)](https://github.com/prusuino/ha_swiss_transport/releases)
 [![Validate](https://github.com/prusuino/ha_swiss_transport/actions/workflows/validate.yml/badge.svg)](https://github.com/prusuino/ha_swiss_transport/actions/workflows/validate.yml)
 [![Tests](https://github.com/prusuino/ha_swiss_transport/actions/workflows/tests.yml/badge.svg)](https://github.com/prusuino/ha_swiss_transport/actions/workflows/tests.yml)
@@ -16,7 +16,7 @@ A Home Assistant custom integration for Swiss public transport, sourced from the
 
 - **Departure boards** — the live Abfahrtstafel of any station (train, tram, bus, ship, cableway).
 - **Connections** — a saved route (from → to), e.g. your daily commute, showing the next departures with times, platforms, duration and transfers.
-- **Optional real-time** — delays, cancellations and occupancy are on the board without an account; plug in a free [opentransportdata.swiss](#real-time-optional) token for delays to the second, platform changes and disruption messages.
+- **Optional real-time** — delays, cancellations and occupancy are on the board without an account; plug in a free [opentransportdata.swiss](https://github.com/prusuino/ha_swiss_transport#real-time-optional) token for delays to the second, platform changes and disruption messages.
 
 Both come with a bundled Lovelace card styled like a station departure board, plus a dashboard strategy that assembles a complete departures dashboard for you.
 
@@ -61,7 +61,7 @@ Station boards refresh about every 90 seconds. Saved connections refresh every 5
 
 ## Bundled Lovelace cards
 
-The integration ships four cards, all with a visual editor. It serves the card file but does not write to your dashboard configuration — [registering the resource](#1-register-the-card-resource-once) is a short, one-time step.
+The integration ships four cards, all with a visual editor. It serves the card file but does not write to your dashboard configuration — [registering the resource](https://github.com/prusuino/ha_swiss_transport#1-register-the-card-resource-once) is a short, one-time step.
 
 **`swiss-transport-board-card`** — *the card to pick when you just want a board on your dashboard.* Insert it in any dashboard's card picker, select your stop or route under **Sensor**, done: the card recognizes whether the sensor is a station board or a saved connection and renders the matching board. It takes the same options as the specialized cards below, and the editor only shows the ones that apply to the board you picked.
 
@@ -70,7 +70,7 @@ type: custom:swiss-transport-board-card
 entity: sensor.swiss_transport_<station>_<tag>
 ```
 
-**`swiss-transport-card`** — a real departure board, laid out like a station display: **symbol · time · countdown · destination · platform · info**, with a live date/time bar on top and an "Abfahrten" label. Colored **line badges** matching the Swiss product scheme (S-Bahn white chip, IC/IR family red, tram/bus/ship/cableway in their mode color) with a transport-mode icon. The platform column is dropped for bus/tram stops; delays show in red. When the optional [real-time source](#real-time-optional) is enabled, cancelled departures are struck through and marked, a disruption banner appears, and an occupancy column is shown when data is available.
+**`swiss-transport-card`** — a real departure board, laid out like a station display: **symbol · time · countdown · destination · platform · info**, with a live date/time bar on top and an "Abfahrten" label. Colored **line badges** matching the Swiss product scheme (S-Bahn white chip, IC/IR family red, tram/bus/ship/cableway in their mode color) with a transport-mode icon. The platform column is dropped for bus/tram stops; delays show in red. When the optional [real-time source](https://github.com/prusuino/ha_swiss_transport#real-time-optional) is enabled, cancelled departures are struck through and marked, a disruption banner appears, and an occupancy column is shown when data is available.
 
 ```yaml
 type: custom:swiss-transport-card
@@ -107,7 +107,7 @@ mode_entity: select.swiss_transport_mode        # optional, follow timetable bro
 
 The integration's **Options** (Settings → Devices & services → Configure) have a **Line name** for trains: `S` (the category only, default), `S9` (category and number) or `9`. Bus and tram always show the number. The cards name the lines the same way while you browse the timetable.
 
-**`swiss-transport-controls-card`** — the [timetable browsing](#timetable-browsing-optional) selector bar: a **Live / Departure / Arrival** toggle plus a date/time picker. The [dashboard strategy](#2a-ready-made-dashboard-recommended) puts it at the top, and you can place it on any dashboard yourself. On a sections view it spans the full width by default and can be resized:
+**`swiss-transport-controls-card`** — the [timetable browsing](https://github.com/prusuino/ha_swiss_transport#timetable-browsing-optional) selector bar: a **Live / Departure / Arrival** toggle plus a date/time picker. The [dashboard strategy](https://github.com/prusuino/ha_swiss_transport#2a-ready-made-dashboard-recommended) puts it at the top, and you can place it on any dashboard yourself. On a sections view it spans the full width by default and can be resized:
 
 ```yaml
 type: custom:swiss-transport-controls-card
@@ -179,7 +179,7 @@ type: custom:swiss-transport-board-card
 entity: sensor.swiss_transport_<station>_<tag>
 ```
 
-Replace the entity ID with your own — they are built from the stop names plus a short tag (see [What it provides](#what-it-provides)), not from the localized entity name. The specialized cards (`custom:swiss-transport-card`, `custom:swiss-transport-connection-card`) keep working for dashboards that already use them, but they are no longer offered in the card picker — the unified card covers both, and only it always picks the right board type for the sensor.
+Replace the entity ID with your own — they are built from the stop names plus a short tag (see [What it provides](https://github.com/prusuino/ha_swiss_transport#what-it-provides)), not from the localized entity name. The specialized cards (`custom:swiss-transport-card`, `custom:swiss-transport-connection-card`) keep working for dashboards that already use them, but they are no longer offered in the card picker — the unified card covers both, and only it always picks the right board type for the sensor.
 
 > **After updating the integration:** since this version the browser checks the card file on every page load, so a new version arrives on its own; an existing resource entry with `?v=…` keeps working.
 
@@ -310,7 +310,7 @@ By default all data comes from transport.opendata.ch: delays to the minute, canc
 
 This is completely optional. Without a token nothing changes and everything keeps working from transport.opendata.ch.
 
-With a token you can also limit a station board to **some lines and directions** — see [One direction only](#one-direction-only-needs-a-token).
+With a token you can also limit a station board to **some lines and directions** — see [One direction only](https://github.com/prusuino/ha_swiss_transport#one-direction-only-needs-a-token).
 
 ### Getting a token (free)
 
@@ -395,7 +395,7 @@ The integration declares **Gold** on the [Home Assistant integration quality sca
 
 ## Data source & license
 
-Source code: MIT — see [LICENSE](LICENSE). Data sources and their required attribution — timetable & departures from transport.opendata.ch (which takes them from opentransportdata.swiss), optional real-time from opentransportdata.swiss (OJP), and station addresses from OpenStreetMap contributors (ODbL) — are documented in [NOTICE.md](NOTICE.md). Every entity sets Home Assistant's `attribution` attribute to credit the sources actually used.
+Source code: MIT — see [LICENSE](https://github.com/prusuino/ha_swiss_transport/blob/main/LICENSE). Data sources and their required attribution — timetable & departures from transport.opendata.ch (which takes them from opentransportdata.swiss), optional real-time from opentransportdata.swiss (OJP), and station addresses from OpenStreetMap contributors (ODbL) — are documented in [NOTICE.md](https://github.com/prusuino/ha_swiss_transport/blob/main/NOTICE.md). Every entity sets Home Assistant's `attribution` attribute to credit the sources actually used.
 
 ## Disclaimer
 
