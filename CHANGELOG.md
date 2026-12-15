@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.19.1 — 2026-12-15
+
+- **README rewritten.** Short highlights at the top, the features as chapters of their own before the installation, then automations and troubleshooting. All links are full links, so they also work where the README is shown outside GitHub.
+- New screenshots.
+- Nothing changes in how the integration works.
+
 ## 1.19.0 — 2026-12-01
 
 - **Quality scale: Gold.** The integration now meets the Gold rules of the Home Assistant integration quality scale (before: Silver). The names of the sensors and of the two dashboard controls come from Home Assistant's translation files instead of the integration's own word list, their icons moved to `icons.json`, and the message of a failed refresh is translated into German, English, French and Italian, as the errors of the actions already were.
