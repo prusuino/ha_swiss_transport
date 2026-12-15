@@ -20,20 +20,22 @@ A Home Assistant custom integration for Swiss public transport, sourced from the
 
 Both come with a bundled Lovelace card styled like a station departure board, plus a dashboard strategy that assembles a complete departures dashboard for you.
 
-![A departures dashboard: two departure boards, a connection, and an empty stop](docs/dashboard-example.png)
-
 ## Highlights
 
-- **Any stop in Switzerland**: departure boards for train, tram, bus, ship and cableway, and saved connections from A to B — from transport.opendata.ch, no account needed.
-- **Four dashboard cards**: a board card that recognizes the sensor type, a departure board laid out like a station display, a connection card and a controls card — two looks, the real operator colours of bus and tram lines, all with a visual editor.
-- **Browse the timetable**: switch every board from live to any date and time, or to an arrivals board.
-- **Delays, cancellations and occupancy without an account**: a cancelled train stays on the board, struck through and marked. With a free opentransportdata.swiss token on top: delays to the second, platform changes and disruption messages.
-- **One side of the street**: at a tram or bus stop, limit a board to the lines and directions you actually take (with a real-time token).
-- **Built for the automation editor**: triggers for a delayed or cancelled next departure, a platform change and a reported disruption, conditions, and two blueprints: one reminds you before the next departure, one tells you when your train is late, cancelled or on another platform — no templates needed.
-- **Two actions for everything else**: `swiss_transport.get_departures` and `swiss_transport.get_connections` answer for any stop, configured or not — made for scripts and Assist.
-- **A dashboard without building one**: the bundled strategy lays out your boards and connections by itself.
-- **Polls sparingly**: boards about every 90 seconds, connections every 5 minutes, to go easy on the free API.
-- **Set up in a minute**: type part of a station name and pick the stop; German, English, French and Italian; diagnostics download with coordinates and token redacted.
+- **A station display at home**: departure boards laid out like the ones at the station, with the real operator colours of bus and tram lines
+- **Any stop in Switzerland**: train, tram, bus, ship and cableway, and saved connections from A to B, no account needed
+- **Delays, cancellations and occupancy**: on the board without an account; a cancelled train stays, struck through and marked
+- **Real-time token on top**: delays to the second, platform changes and disruption messages with a free token
+- **One side of the street**: at a tram or bus stop, a board of only the lines and directions you take
+- **Browse the timetable**: every board switches from live to any date and time, or to an arrivals board
+- **For automations**: four triggers, two conditions, two blueprints and two actions, no templates needed
+- **A dashboard without building one**: the bundled strategy lays out your boards and connections by itself
+
+![A departures dashboard: two departure boards with line colours, occupancy, delays and a disruption banner, and a saved connection with its changes](docs/dashboard-example.png)
+
+[![Open in Marketplace](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=prusuino&repository=ha_swiss_transport&category=integration)
+
+The integration polls sparingly, boards about every 90 seconds and connections every 5 minutes, to go easy on the free API. Setup takes a minute: type part of a station name and pick the stop. Names are in German, English, French and Italian.
 
 ## What it provides
 
@@ -58,6 +60,167 @@ The lists (`departures`, `alerts`, `connections`) are on the live state only: th
 `<station>`, `<from>` and `<to>` are the stop names as the timetable API returns them, slugified; `<tag>` is a short discriminator — the last four characters of the config entry id, lower-cased — that keeps two stops whose names slugify to the same text apart (say the railway station "Zürich HB" and a tram stop "Zürich, HB"). The board of Zürich HB is thus something like `sensor.swiss_transport_zurich_hb_k7q2`, the connection Bern → Zürich HB `sensor.swiss_transport_bern_zurich_hb_m3xz`. The integration suggests these object ids when an entity is first created, so they do not depend on your Home Assistant language — only the entity's displayed name ("Departures" / "Abfahrten") is localized. Entities created by versions before 1.4.0 keep the ids they have (without the tag). Like any entity, they can be renamed in the entity settings afterwards.
 
 Station boards refresh about every 90 seconds. Saved connections refresh every 5 minutes — a connection search is the costlier request for the free transport.opendata.ch API, and its answer changes less from minute to minute. If the API ever answers with "too many requests" (HTTP 429), the affected entry pauses for 30 minutes and then resumes automatically.
+
+## Timetable browsing (optional)
+
+Every board can be switched from the live view to **any date and time** — e.g. "which trains leave tomorrow at 07:00?" or "what arrives before my meeting?". The integration creates two helper entities for this — once, shared by every station board and saved connection you add (a second entry does not get its own pair), with these fixed entity ids:
+
+| Entity | Purpose |
+|---|---|
+| `datetime.swiss_transport_time` | The date/time to browse |
+| `select.swiss_transport_mode` | `live` (default), `depart` (departures at the selected time) or `arrive` (**arrivals** by the selected time) |
+
+The dashboard strategy puts a selector bar (`swiss-transport-controls-card`) at the top; changing it switches **all** cards on the dashboard at once. Cards you added manually follow along as soon as their `datetime_entity`/`mode_entity` options point at the two helpers (visual editor: "Date/time entity" / "Mode entity").
+
+What the cards show:
+
+- **Departure mode** — the station board / connections from the selected time, with a blue "Timetable: …" banner.
+- **Arrival mode** — station boards flip to an **arrivals board**: the label changes to "Ankünfte"/"Arrivals" and the direction column changes from *Nach/To* to *Von/From*, showing where each service comes from. Connection cards interpret the selected time as the **latest arrival**.
+- **Live** — back to the normal live board.
+
+Timetable data is fetched by your browser directly from transport.opendata.ch. In timetable mode boards show what transport.opendata.ch knows for that time, including cancellations; the disruption messages and the other additions of the optional real-time token apply to the live view.
+
+## Real-time (optional)
+
+By default all data comes from transport.opendata.ch: delays to the minute, cancellations (struck through and marked on the board) and, for trains, the expected occupancy. You can **optionally** enrich station boards with the official **Open Journey Planner (OJP 2.0)** real-time feed from [opentransportdata.swiss](https://opentransportdata.swiss/), which adds:
+
+- **second-accurate delays**,
+- **platform changes**, and
+- **disruption messages** (shown as a banner).
+
+This is completely optional. Without a token nothing changes and everything keeps working from transport.opendata.ch.
+
+With a token you can also limit a station board to **some lines and directions** — see [One direction only](https://github.com/prusuino/ha_swiss_transport#one-direction-only-needs-a-token).
+
+### Getting a token (free)
+
+The token is free. On [opentransportdata.swiss](https://opentransportdata.swiss/) → **API Manager**:
+
+1. Log in (create an account if needed).
+2. Choose the **OJP 2.0** API and open it.
+3. Click **Access with this plan** and select (or create) an app — give it a name and description.
+4. Open the app under **my apps** and copy the **TOKEN** (the *Token Hash* is **not** needed).
+
+The current OJP 2.0 plan allows 20 000 calls/day and 50 calls/minute — far more than this integration needs (it makes one call per station per ~90 s refresh).
+
+### Enabling it
+
+Paste the token into the **Real-time token** field when adding a station, or later via the station's **Configure** dialog. Entered once, it enriches **every** station board. Leave it empty to use transport.opendata.ch only.
+
+If opentransportdata.swiss rejects the token later (expired, revoked or replaced in the API Manager), Home Assistant shows **Reauthentication required** for the integration. The station boards keep running without real-time data in the meantime. Enter the new token there once and it applies to every board again; an empty field removes the token.
+
+> Note: the token is a credential — treat it like a password. It is stored in Home Assistant like any other integration secret and never leaves your instance except in requests to opentransportdata.swiss.
+
+## One direction only (needs a token)
+
+At a tram or bus stop the two directions leave from the two sides of the street, and a board of the whole stop is half full of departures you cannot take from where you stand. With a real-time token the station's **Configure** dialog offers **Only these lines and directions**: it lists what leaves from the stop, one entry per line and direction, named after the destination most journeys of that direction have (`6 → Bahnhofplatz/HB`, `6 → Zoo`). Tick what you take and the board, its sensor state and every card on it show only those departures. Leave it empty for the whole stop.
+
+- The **direction** is what the real-time source says for every journey (outward or return). A tram that turns short at another destination keeps its direction, so it stays on your board — which is where filtering by destination text fails.
+- At the large stops that name their Haltekanten (`A`, `D`, a track number) the entry also shows the one the direction usually leaves from (`6 → Bahnhofplatz/HB · D`), so you can recognise your side. The Haltekante itself is not what is filtered on: many stops have none in the data, and at others only part of the departures carry one.
+- The list holds what leaves **now**, at the **next working-day morning and evening peak** and in the **next night to Saturday**, so rush-hour lines and the night network can be ticked at any time of day. That costs three more requests each time the dialog is opened, none in normal operation.
+- The board also **remembers** every line and direction it has seen at the stop and offers those too; this catches what the look ahead misses (a line that runs only on Sundays, a diversion). Until a line is ticked it is not on a filtered board. The remembered list survives restarts and is deleted with the station.
+- To still fill the board, three times as many departures as shown are asked for (up to 60) and the others are thrown away. The number of requests stays the same.
+- A departure of a ticked line whose direction is **not known yet** stays on the board: the timetable reaches further ahead than the real-time answer, and a destination seen for the first time (a late short-turn) cannot be placed until the real-time source has named it once. One row too many was judged the smaller mistake than a hidden tram.
+- Without a token, or while the token is rejected, the board shows the whole stop. What you ticked is kept.
+- Each departure in the `departures` attribute carries `direction` (`H` outward, `R` return) and `direction_id` (`6|H`) when the real-time source named them; the sensor attribute `direction_filter` lists what the board is limited to.
+
+## Options
+
+Via the integration's Configure dialog you can change the **number of departures/connections**, and for a station board restrict the **transport types** shown (train / tram / bus / ship / cableway). Changes apply immediately. The bundled cards follow this count automatically — the card option `rows` only needs to be set when you want a card to show *fewer* rows than the integration fetches. If you set it *higher* than the integration fetches, the card and its editor show a hint that the sensor delivers at most the configured number, so you know to raise the count in the Configure dialog instead.
+
+## Actions (for scripts, automations and Assist)
+
+Two actions answer ad-hoc questions for stops and routes you have **not** configured as entities — for a script, an automation or an Assist LLM that can call actions. Both return response data; use `response_variable` to read it.
+
+| Action | Fields | Returns |
+|---|---|---|
+| `swiss_transport.get_departures` | `station` (name or station id), `limit` (1–40, default 10), `transportations` (optional list: `train`, `tram`, `bus`, `ship`, `cableway`) | `station_id`, `station_name`, `departures` — each with `line`, `category`, `number`, `to`, `operator`, `departure` (ISO time), `in_minutes`, `delay`, `platform`, `platform_changed` |
+| `swiss_transport.get_connections` | `from`, `to` (names or station ids), `limit` (1–12, default 6) | `from_name`, `to_name`, `connections` — each with `departure`, `in_minutes`, `arrival`, `duration_min`, `transfers`, `delay`, `dep_platform`, `arr_platform`, `products`, `legs`, `changes` |
+
+A stop given by name goes through the timetable's station search and the first match is used — the response tells you which stop that was. Station ids are the numeric ids the timetable API uses (the config flow shows them). An unknown stop or an unreachable service raises a readable error.
+
+```yaml
+script:
+  next_trains_home:
+    sequence:
+      - action: swiss_transport.get_connections
+        data:
+          from: "Zürich HB"
+          to: "Bern"
+          limit: 3
+        response_variable: result
+      - action: notify.mobile_app_phone
+        data:
+          message: >
+            {% for c in result.connections %}
+            {{ c.departure | as_timestamp | timestamp_custom('%H:%M') }} → {{ c.arrival | as_timestamp | timestamp_custom('%H:%M') }}
+            ({{ c.duration_min }} min, {{ c.transfers }} transfers){% if c.delay %}, +{{ c.delay }} min{% endif %}
+            {% endfor %}
+```
+
+Every lookup is a request to the free API, which throttles a client that asks too often. While it does, the action raises an error instead of returning stale data.
+
+## Automations
+
+### Blueprint: remind me before the next departure
+
+The repository ships a blueprint that sends a notification to your phone a few minutes before the next departure of a stop or the next connection of a saved route: line, destination, platform and delay. Import it once, then create an automation from it and pick the sensor, the lead time and your phone:
+
+[![Import blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fprusuino%2Fha_swiss_transport%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fdeparture_reminder.yaml)
+
+It reminds you of every departure that comes into the window, so at a busy stop set the active hours to the time you actually leave. An action field takes your own steps; the text is available there as `{{ message }}`.
+
+### Blueprint: tell me when my train is late, cancelled or on another platform
+
+A second blueprint watches the trains you take and stays quiet as long as they run as planned. Pick a saved route (or a stop), the time of day your train leaves (for example 07:05 to 07:20), the days and your phone. It then tells you about a delay, a cancellation or a platform change of those trains, and when a train runs as planned again:
+
+[![Import blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fprusuino%2Fha_swiss_transport%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fcommuter_alert.yaml)
+
+```
+07:12 IC 6: +8 min
+07:12 IC 6: platform 5 instead of 4
+07:12 IC 6: cancelled
+07:12 IC 6: as planned again
+```
+
+It looks at every train of the list inside your time of day, not only at the next one, from an hour before the departure (adjustable). A growing delay is reported again at every further five minutes. For a cancellation on a route, set up a departure board of its start station as well (see *Cancelled trains on a route*).
+
+### Triggers in the automation editor
+
+On Home Assistant 2026.10 or newer the integration adds four entries to the automation editor's trigger list:
+
+| Trigger | Fires when |
+|---|---|
+| **Next departure delayed** | the next departure of a stop (or the next connection of a route) reaches a **minimum delay** in minutes; it fires once when the delay is reached, not again while it stays |
+| **Next departure cancelled** | the next departure of a stop is cancelled; for the next connection of a route with a departure board of its start station; it fires once for every cancelled train |
+| **Platform changed** | the next departure of a stop (or the next connection of a route) leaves from another platform than the timetable says; once for every train |
+| **Disruption reported** | a disruption message appears for a stop (real-time source only) |
+
+All target the integration's own sensors (pick an entity, the stop's device or an area); the usual *for* duration and behaviour options apply.
+
+**After an outage.** Home Assistant ignores a change that comes out of "unavailable", which is what an entity shows while the timetable cannot be reached. These triggers compare with the state before the outage instead: what began in the meantime still fires, and what was already there does not fire a second time.
+
+```yaml
+triggers:
+  - trigger: swiss_transport.departure_delayed
+    target:
+      entity_id: sensor.swiss_transport_bern_zurich_hb_m3xz
+    options:
+      minimum_delay: 5
+```
+
+### Conditions in the automation editor
+
+On Home Assistant 2026.11 or newer the integration also adds two conditions: **Next departure is delayed** (by at least a **minimum delay** in minutes) and **Disruption reported** (real-time source only). They target the same sensors as the triggers.
+
+```yaml
+conditions:
+  - condition: swiss_transport.is_departure_delayed
+    target:
+      entity_id: sensor.swiss_transport_bern_zurich_hb_m3xz
+    options:
+      minimum_delay: 3
+```
 
 ## Bundled Lovelace cards
 
@@ -183,167 +346,6 @@ Replace the entity ID with your own — they are built from the stop names plus 
 
 > **After updating the integration:** since this version the browser checks the card file on every page load, so a new version arrives on its own; an existing resource entry with `?v=…` keeps working.
 
-## Actions (for scripts, automations and Assist)
-
-Two actions answer ad-hoc questions for stops and routes you have **not** configured as entities — for a script, an automation or an Assist LLM that can call actions. Both return response data; use `response_variable` to read it.
-
-| Action | Fields | Returns |
-|---|---|---|
-| `swiss_transport.get_departures` | `station` (name or station id), `limit` (1–40, default 10), `transportations` (optional list: `train`, `tram`, `bus`, `ship`, `cableway`) | `station_id`, `station_name`, `departures` — each with `line`, `category`, `number`, `to`, `operator`, `departure` (ISO time), `in_minutes`, `delay`, `platform`, `platform_changed` |
-| `swiss_transport.get_connections` | `from`, `to` (names or station ids), `limit` (1–12, default 6) | `from_name`, `to_name`, `connections` — each with `departure`, `in_minutes`, `arrival`, `duration_min`, `transfers`, `delay`, `dep_platform`, `arr_platform`, `products`, `legs`, `changes` |
-
-A stop given by name goes through the timetable's station search and the first match is used — the response tells you which stop that was. Station ids are the numeric ids the timetable API uses (the config flow shows them). An unknown stop or an unreachable service raises a readable error.
-
-```yaml
-script:
-  next_trains_home:
-    sequence:
-      - action: swiss_transport.get_connections
-        data:
-          from: "Zürich HB"
-          to: "Bern"
-          limit: 3
-        response_variable: result
-      - action: notify.mobile_app_phone
-        data:
-          message: >
-            {% for c in result.connections %}
-            {{ c.departure | as_timestamp | timestamp_custom('%H:%M') }} → {{ c.arrival | as_timestamp | timestamp_custom('%H:%M') }}
-            ({{ c.duration_min }} min, {{ c.transfers }} transfers){% if c.delay %}, +{{ c.delay }} min{% endif %}
-            {% endfor %}
-```
-
-Every lookup is a request to the free API, which throttles a client that asks too often. While it does, the action raises an error instead of returning stale data.
-
-## Automations
-
-### Blueprint: remind me before the next departure
-
-The repository ships a blueprint that sends a notification to your phone a few minutes before the next departure of a stop or the next connection of a saved route: line, destination, platform and delay. Import it once, then create an automation from it and pick the sensor, the lead time and your phone:
-
-[![Import blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fprusuino%2Fha_swiss_transport%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fdeparture_reminder.yaml)
-
-It reminds you of every departure that comes into the window, so at a busy stop set the active hours to the time you actually leave. An action field takes your own steps; the text is available there as `{{ message }}`.
-
-### Blueprint: tell me when my train is late, cancelled or on another platform
-
-A second blueprint watches the trains you take and stays quiet as long as they run as planned. Pick a saved route (or a stop), the time of day your train leaves (for example 07:05 to 07:20), the days and your phone. It then tells you about a delay, a cancellation or a platform change of those trains, and when a train runs as planned again:
-
-[![Import blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fprusuino%2Fha_swiss_transport%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fcommuter_alert.yaml)
-
-```
-07:12 IC 6: +8 min
-07:12 IC 6: platform 5 instead of 4
-07:12 IC 6: cancelled
-07:12 IC 6: as planned again
-```
-
-It looks at every train of the list inside your time of day, not only at the next one, from an hour before the departure (adjustable). A growing delay is reported again at every further five minutes. For a cancellation on a route, set up a departure board of its start station as well (see *Cancelled trains on a route*).
-
-### Triggers in the automation editor
-
-On Home Assistant 2026.10 or newer the integration adds four entries to the automation editor's trigger list:
-
-| Trigger | Fires when |
-|---|---|
-| **Next departure delayed** | the next departure of a stop (or the next connection of a route) reaches a **minimum delay** in minutes; it fires once when the delay is reached, not again while it stays |
-| **Next departure cancelled** | the next departure of a stop is cancelled; for the next connection of a route with a departure board of its start station; it fires once for every cancelled train |
-| **Platform changed** | the next departure of a stop (or the next connection of a route) leaves from another platform than the timetable says; once for every train |
-| **Disruption reported** | a disruption message appears for a stop (real-time source only) |
-
-All target the integration's own sensors (pick an entity, the stop's device or an area); the usual *for* duration and behaviour options apply.
-
-**After an outage.** Home Assistant ignores a change that comes out of "unavailable", which is what an entity shows while the timetable cannot be reached. These triggers compare with the state before the outage instead: what began in the meantime still fires, and what was already there does not fire a second time.
-
-```yaml
-triggers:
-  - trigger: swiss_transport.departure_delayed
-    target:
-      entity_id: sensor.swiss_transport_bern_zurich_hb_m3xz
-    options:
-      minimum_delay: 5
-```
-
-### Conditions in the automation editor
-
-On Home Assistant 2026.11 or newer the integration also adds two conditions: **Next departure is delayed** (by at least a **minimum delay** in minutes) and **Disruption reported** (real-time source only). They target the same sensors as the triggers.
-
-```yaml
-conditions:
-  - condition: swiss_transport.is_departure_delayed
-    target:
-      entity_id: sensor.swiss_transport_bern_zurich_hb_m3xz
-    options:
-      minimum_delay: 3
-```
-
-## Options
-
-Via the integration's Configure dialog you can change the **number of departures/connections**, and for a station board restrict the **transport types** shown (train / tram / bus / ship / cableway). Changes apply immediately. The bundled cards follow this count automatically — the card option `rows` only needs to be set when you want a card to show *fewer* rows than the integration fetches. If you set it *higher* than the integration fetches, the card and its editor show a hint that the sensor delivers at most the configured number, so you know to raise the count in the Configure dialog instead.
-
-## Timetable browsing (optional)
-
-Every board can be switched from the live view to **any date and time** — e.g. "which trains leave tomorrow at 07:00?" or "what arrives before my meeting?". The integration creates two helper entities for this — once, shared by every station board and saved connection you add (a second entry does not get its own pair), with these fixed entity ids:
-
-| Entity | Purpose |
-|---|---|
-| `datetime.swiss_transport_time` | The date/time to browse |
-| `select.swiss_transport_mode` | `live` (default), `depart` (departures at the selected time) or `arrive` (**arrivals** by the selected time) |
-
-The dashboard strategy puts a selector bar (`swiss-transport-controls-card`) at the top; changing it switches **all** cards on the dashboard at once. Cards you added manually follow along as soon as their `datetime_entity`/`mode_entity` options point at the two helpers (visual editor: "Date/time entity" / "Mode entity").
-
-What the cards show:
-
-- **Departure mode** — the station board / connections from the selected time, with a blue "Timetable: …" banner.
-- **Arrival mode** — station boards flip to an **arrivals board**: the label changes to "Ankünfte"/"Arrivals" and the direction column changes from *Nach/To* to *Von/From*, showing where each service comes from. Connection cards interpret the selected time as the **latest arrival**.
-- **Live** — back to the normal live board.
-
-Timetable data is fetched by your browser directly from transport.opendata.ch. In timetable mode boards show what transport.opendata.ch knows for that time, including cancellations; the disruption messages and the other additions of the optional real-time token apply to the live view.
-
-## Real-time (optional)
-
-By default all data comes from transport.opendata.ch: delays to the minute, cancellations (struck through and marked on the board) and, for trains, the expected occupancy. You can **optionally** enrich station boards with the official **Open Journey Planner (OJP 2.0)** real-time feed from [opentransportdata.swiss](https://opentransportdata.swiss/), which adds:
-
-- **second-accurate delays**,
-- **platform changes**, and
-- **disruption messages** (shown as a banner).
-
-This is completely optional. Without a token nothing changes and everything keeps working from transport.opendata.ch.
-
-With a token you can also limit a station board to **some lines and directions** — see [One direction only](https://github.com/prusuino/ha_swiss_transport#one-direction-only-needs-a-token).
-
-### Getting a token (free)
-
-The token is free. On [opentransportdata.swiss](https://opentransportdata.swiss/) → **API Manager**:
-
-1. Log in (create an account if needed).
-2. Choose the **OJP 2.0** API and open it.
-3. Click **Access with this plan** and select (or create) an app — give it a name and description.
-4. Open the app under **my apps** and copy the **TOKEN** (the *Token Hash* is **not** needed).
-
-The current OJP 2.0 plan allows 20 000 calls/day and 50 calls/minute — far more than this integration needs (it makes one call per station per ~90 s refresh).
-
-### Enabling it
-
-Paste the token into the **Real-time token** field when adding a station, or later via the station's **Configure** dialog. Entered once, it enriches **every** station board. Leave it empty to use transport.opendata.ch only.
-
-If opentransportdata.swiss rejects the token later (expired, revoked or replaced in the API Manager), Home Assistant shows **Reauthentication required** for the integration. The station boards keep running without real-time data in the meantime. Enter the new token there once and it applies to every board again; an empty field removes the token.
-
-> Note: the token is a credential — treat it like a password. It is stored in Home Assistant like any other integration secret and never leaves your instance except in requests to opentransportdata.swiss.
-
-## One direction only (needs a token)
-
-At a tram or bus stop the two directions leave from the two sides of the street, and a board of the whole stop is half full of departures you cannot take from where you stand. With a real-time token the station's **Configure** dialog offers **Only these lines and directions**: it lists what leaves from the stop, one entry per line and direction, named after the destination most journeys of that direction have (`6 → Bahnhofplatz/HB`, `6 → Zoo`). Tick what you take and the board, its sensor state and every card on it show only those departures. Leave it empty for the whole stop.
-
-- The **direction** is what the real-time source says for every journey (outward or return). A tram that turns short at another destination keeps its direction, so it stays on your board — which is where filtering by destination text fails.
-- At the large stops that name their Haltekanten (`A`, `D`, a track number) the entry also shows the one the direction usually leaves from (`6 → Bahnhofplatz/HB · D`), so you can recognise your side. The Haltekante itself is not what is filtered on: many stops have none in the data, and at others only part of the departures carry one.
-- The list holds what leaves **now**, at the **next working-day morning and evening peak** and in the **next night to Saturday**, so rush-hour lines and the night network can be ticked at any time of day. That costs three more requests each time the dialog is opened, none in normal operation.
-- The board also **remembers** every line and direction it has seen at the stop and offers those too; this catches what the look ahead misses (a line that runs only on Sundays, a diversion). Until a line is ticked it is not on a filtered board. The remembered list survives restarts and is deleted with the station.
-- To still fill the board, three times as many departures as shown are asked for (up to 60) and the others are thrown away. The number of requests stays the same.
-- A departure of a ticked line whose direction is **not known yet** stays on the board: the timetable reaches further ahead than the real-time answer, and a destination seen for the first time (a late short-turn) cannot be placed until the real-time source has named it once. One row too many was judged the smaller mistake than a hidden tram.
-- Without a token, or while the token is rejected, the board shows the whole stop. What you ticked is kept.
-- Each departure in the `departures` attribute carries `direction` (`H` outward, `R` return) and `direction_id` (`6|H`) when the real-time source named them; the sensor attribute `direction_filter` lists what the board is limited to.
-
 ## Language
 
 Entity names and card labels follow your Home Assistant language — German, English, French, and Italian, with English as the fallback.
@@ -380,6 +382,19 @@ The integration is listed in the Marketplace default catalog (formerly the HACS 
 1. **Settings → Devices & services → Swiss Transport**, open the entry's menu (⋮) and choose **Delete**; repeat for every board and connection. The entities, their history and the device go with the entry. The shared time and mode controls disappear with the last entry.
 2. If you registered the bundled card as a dashboard resource, remove it under **Settings → Dashboards → Resources**.
 3. Remove the integration itself in the **Marketplace** (or HACS), then restart Home Assistant. With a manual installation, delete `custom_components/swiss_transport` instead.
+
+## Troubleshooting
+
+- **The cards are not in the card picker.** The card file is not registered as a dashboard resource yet: the integration serves it but does not write to your dashboard configuration. See [Register the card resource](https://github.com/prusuino/ha_swiss_transport#1-register-the-card-resource-once).
+- **A board or a connection is "unavailable".** The timetable could not be read. If transport.opendata.ch answered with "too many requests" (HTTP 429), the entry pauses for 30 minutes and then resumes by itself. After three failed refreshes in a row a notice appears under **Settings → Repairs**; it disappears with the next successful refresh (see [Notes](https://github.com/prusuino/ha_swiss_transport#notes)).
+- **No platform changes and no disruption messages on a board.** Both come from the optional real-time token; without one the board shows delays to the minute, cancellations and occupancy only. See [Real-time (optional)](https://github.com/prusuino/ha_swiss_transport#real-time-optional).
+- **Home Assistant shows "Reauthentication required".** opentransportdata.swiss rejected the token (expired, revoked or replaced). The boards keep running without real-time data in the meantime; enter the new token once and it applies to every board again (see [Enabling it](https://github.com/prusuino/ha_swiss_transport#enabling-it)).
+- **A cancelled train is not marked on a saved route.** The connection search does not say that a train is cancelled, the departure board does. Set up a departure board of the station the route starts at (see [Connection (from → to)](https://github.com/prusuino/ha_swiss_transport#connection-from--to)).
+- **Half of the departures on a board go the wrong way.** A board shows the whole stop. With a real-time token it can be limited to the lines and directions you take (see [One direction only](https://github.com/prusuino/ha_swiss_transport#one-direction-only-needs-a-token)).
+- **A line is missing on a board limited to some directions.** Until a line and direction is ticked it is not on a filtered board. Open the station's **Configure** dialog and tick it (see [One direction only](https://github.com/prusuino/ha_swiss_transport#one-direction-only-needs-a-token)).
+- **The card shows fewer rows than its `rows` option says.** The sensor delivers at most the number configured in the integration. Raise the count in the **Configure** dialog (see [Options](https://github.com/prusuino/ha_swiss_transport#options)).
+- **The `departures` or `connections` list is not in the history.** The recorder leaves the lists out, because they change with nearly every refresh; they are on the live state only (see [What it provides](https://github.com/prusuino/ha_swiss_transport#what-it-provides)).
+- **Something else.** Switch on debug logging on the integration's page (**Enable debug logging**), reproduce the problem, switch it off again and attach the log together with the entry's **Download diagnostics** file to an [issue](https://github.com/prusuino/ha_swiss_transport/issues). Coordinates and the token are redacted; entity ids and names can contain a stop name.
 
 ## Quality scale
 
