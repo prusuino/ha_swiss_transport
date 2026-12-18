@@ -627,17 +627,56 @@ class SwissTransportCard extends HTMLElement {
     return Array.isArray(deps) ? deps : [];
   }
 
-  _render() {
-    if (!this._hass || !this._config) return;
-    const lang = this._lang();
-    const st = this._hass.states[this._config.entity];
+  /* Title and address line of the card head. */
+  _headInfo(st) {
     const title =
       this._config.title ||
       (st && st.attributes && st.attributes.station_name) ||
       (st && st.attributes && st.attributes.friendly_name) ||
       "";
     const address = (st && st.attributes && st.attributes.address) || "";
+    return { title, address };
+  }
+
+  /* Disruption messages; live-only, in timetable mode the card fetches
+   * its own data and has none. */
+  _alertsList(ttMode) {
+    const st = this._hass.states[this._config.entity];
     const attrs = (st && st.attributes) || {};
+    return !ttMode && Array.isArray(attrs.alerts) ? attrs.alerts : [];
+  }
+
+  /* Live-only: in timetable mode the card fetches its own data, so the
+   * sensor's fetch count does not cap the board there. */
+  _limitHint(ttMode, lang) {
+    return ttMode ? "" : limitHintText(this._hass, this._config, "departure_count", lang);
+  }
+
+  /* A colour for a stripe at the row's left edge, or null for none. */
+  _rowStripe(d) {
+    return null;
+  }
+
+  /* The title in the head row. */
+  _titleHtml(title, lang) {
+    return `<div class="title">${this._escape(title)}</div>`;
+  }
+
+  /* Extra markup below the title row (the stop legend of the multi-stop card). */
+  _legendHtml(lang) {
+    return "";
+  }
+
+  /* Extra style rules of a subclass. */
+  _extraCss() {
+    return "";
+  }
+
+  _render() {
+    if (!this._hass || !this._config) return;
+    const lang = this._lang();
+    const st = this._hass.states[this._config.entity];
+    const { title, address } = this._headInfo(st);
     const now = nowParts(lang);
     const deps = this._departures().slice(0, this._maxRows());
     const nowMs = Date.now();
@@ -661,8 +700,9 @@ class SwissTransportCard extends HTMLElement {
     // In arrival view the direction column shows where the service comes from.
     const arrView = this._mode() === "arrive" && !!this._selTime();
     const hdrDir = arrView ? HDR_FROM[lang] || HDR_FROM.en : HDR_TO[lang] || HDR_TO.en;
+    const anyStripe = deps.some((d) => safeColor(this._rowStripe(d)));
     const header = `
-      <div class="cell hdr"></div>
+      <div class="cell hdr${anyStripe ? " striped" : ""}"></div>
       <div class="cell hdr">${HDR_TIME[lang] || HDR_TIME.en}</div>
       <div class="cell hdr">${HDR_IN[lang] || HDR_IN.en}</div>
       <div class="cell hdr">${hdrDir}</div>
@@ -670,7 +710,6 @@ class SwissTransportCard extends HTMLElement {
       ${anyOcc ? `<div class="cell hdr occ">${HDR_OCC[lang] || HDR_OCC.en}</div>` : ""}
       <div class="cell hdr">${HDR_INFO[lang] || HDR_INFO.en}</div>`;
 
-    const stationName = (st && st.attributes && st.attributes.station_name) || title || "";
     const darkMode = isDarkTheme(this);
     const classic = isClassic(this._config);
     const rows = deps
@@ -689,6 +728,7 @@ class SwissTransportCard extends HTMLElement {
             : d.line || d.category || "?";
         // Per-line colors for buses/trams from line-colors (when known).
         // trains too (RBS, BLS); lineColor() returns null for operators without a table.
+        const stationName = d._station || (st && st.attributes && st.attributes.station_name) || title || "";
         const lc = !classic ? lineColor(d, stationName) : null;
         const badgeStyle = classic
           ? (pcls === "other" ? `background:${MODE_COLOR_CLASSIC[m]};color:#fff;` : "")
@@ -730,8 +770,9 @@ class SwissTransportCard extends HTMLElement {
                 : ""
             }</div>`
           : "";
+        const stripe = safeColor(this._rowStripe(d));
         return `
-          <div class="cell linecell">
+          <div class="cell linecell${stripe ? " striped" : ""}"${stripe ? ` style="box-shadow:inset 4px 0 0 ${stripe};"` : ""}>
             ${classic
               ? `<ha-icon class="mode" icon="${MODE_ICON_CLASSIC[m]}" style="color:${MODE_COLOR_CLASSIC[m]};"></ha-icon>`
               : `<img class="mode mode-img" src="${MODE_ICON[m]}" alt="" />`}
@@ -753,14 +794,11 @@ class SwissTransportCard extends HTMLElement {
     const ttMode = this._mode() !== "live" && selTime;
     const arrivalView = ttMode && this._mode() === "arrive";
     const ttHtml = ttMode ? timetableBanner(selTime, this._mode(), lang, (s) => this._escape(s)) : "";
-    // Live-only: in timetable mode the card fetches its own data, so the
-    // sensor's fetch count does not cap the board there.
-    const limitHint = ttMode ? "" : limitHintText(this._hass, this._config, "departure_count", lang);
+    const limitHint = this._limitHint(ttMode, lang);
     const typeLabel = arrivalView ? TYPE_ARRIVALS : TYPE_DEPARTURES;
     const emptyWord = arrivalView ? NO_ARR_WORD : NO_DEP_WORD;
 
-    // Disruption messages are live-only; hide them in timetable mode.
-    const alerts = !ttMode && Array.isArray(attrs.alerts) ? attrs.alerts : [];
+    const alerts = this._alertsList(ttMode);
     // How many disruption messages to show; 0 (or negative) means all.
     const maxAlertsCfg = parseInt(this._config.max_alerts, 10);
     const maxAlerts = Number.isFinite(maxAlertsCfg) ? maxAlertsCfg : 3;
@@ -809,7 +847,7 @@ class SwissTransportCard extends HTMLElement {
           min-height: 0; border-top: none; padding: 0 0 4px;
           font-size: 0.8em; font-weight: 600; color: var(--secondary-text-color);
         }
-        .linecell { gap: 6px; }
+        .linecell { gap: 6px; }${this._extraCss()}
         .mode { --mdc-icon-size: 22px; flex: none; }
         .mode-img { height: 22px; width: auto; }
         .badge {
@@ -858,10 +896,10 @@ class SwissTransportCard extends HTMLElement {
           </div>`}
           <div class="head">
             <div class="headrow">
-              <div class="title">${this._escape(title)}</div>
+              ${this._titleHtml(title, lang)}
               ${this._config.show_type === false ? "" : `<div class="typelabel">${typeLabel[lang] || typeLabel.en}</div>`}
             </div>
-            ${address ? `<div class="addr">${this._escape(address)}</div>` : ""}
+            ${address ? `<div class="addr">${this._escape(address)}</div>` : ""}${this._legendHtml(lang)}
           </div>
           ${ttHtml}
           ${alertsHtml}
@@ -899,7 +937,61 @@ const EDITOR_LABELS = {
   group_by_mode: { de: "Nach Verkehrsmittel gruppieren", en: "Group by mode", fr: "Grouper par mode", it: "Raggruppa per mezzo" },
   show_arrival: { de: "Ankunft & Dauer anzeigen", en: "Show arrival & duration", fr: "Afficher arrivée & durée", it: "Mostra arrivo e durata" },
   stale_threshold: { de: "Veraltet nach (Sekunden, 0 = aus)", en: "Stale after (seconds, 0 = off)", fr: "Périmé après (secondes, 0 = off)", it: "Obsoleto dopo (secondi, 0 = off)" },
+  // multi-stop card
+  entities: { de: "Haltestellen", en: "Stops", fr: "Arrêts", it: "Fermate" },
+  stop_name: { de: "Name in der Legende (optional)", en: "Name in the legend (optional)", fr: "Nom dans la légende (optionnel)", it: "Nome nella legenda (opzionale)" },
+  stop_color: { de: "Farbe", en: "Colour", fr: "Couleur", it: "Colore" },
 };
+
+/* The options the station board and the multi-stop board share: the form
+ * fields, their values for the form, and the clean-up that keeps a saved
+ * config to what differs from the defaults. */
+function boardOptionSchema(lang) {
+  return [
+    { name: "title", selector: { text: {} } },
+    { name: "style", selector: styleSelector(lang) },
+    { name: "rows", selector: { number: { min: 1, max: 20, mode: "box" } } },
+    { name: "show_clock", selector: { boolean: {} } },
+    { name: "show_type", selector: { boolean: {} } },
+    { name: "show_occupancy", selector: { boolean: {} } },
+    { name: "show_alerts", selector: { boolean: {} } },
+    { name: "max_alerts", selector: { number: { min: 0, max: 20, mode: "box" } } },
+    { name: "datetime_entity", selector: { entity: { domain: "datetime" } } },
+    { name: "mode_entity", selector: { entity: { domain: "select" } } },
+  ];
+}
+
+function boardOptionData(config, autoRows) {
+  return {
+    title: config.title || "",
+    style: isClassic(config) ? "classic" : "sbb",
+    rows: config.rows || autoRows,
+    show_clock: config.show_clock !== false,
+    show_type: config.show_type !== false,
+    show_occupancy: config.show_occupancy !== false,
+    show_alerts: config.show_alerts !== false,
+    max_alerts: Number.isFinite(parseInt(config.max_alerts, 10)) ? parseInt(config.max_alerts, 10) : 3,
+    datetime_entity: config.datetime_entity || "",
+    mode_entity: config.mode_entity || "",
+  };
+}
+
+function cleanBoardOptions(config, autoRows) {
+  if (!config.title) delete config.title;
+  // Unset or matching the integration's count means "auto": don't
+  // pin it, so later Configure-dialog changes keep applying.
+  if (!config.rows || config.rows === autoRows) delete config.rows;
+  // Keep the config clean: only store the toggles when turned off.
+  if (config.show_clock !== false) delete config.show_clock;
+  if (config.show_type !== false) delete config.show_type;
+  if (config.show_occupancy !== false) delete config.show_occupancy;
+  if (config.show_alerts !== false) delete config.show_alerts;
+  // Default is 3; only persist when the user chose something else.
+  if (config.max_alerts === "" || config.max_alerts === null || config.max_alerts === 3) delete config.max_alerts;
+  if (!config.datetime_entity) delete config.datetime_entity;
+  if (!config.mode_entity) delete config.mode_entity;
+  return config;
+}
 
 class SwissTransportCardEditor extends HTMLElement {
   setConfig(config) {
@@ -926,20 +1018,7 @@ class SwissTransportCardEditor extends HTMLElement {
       this._form = document.createElement("ha-form");
       this._form.addEventListener("value-changed", (ev) => {
         ev.stopPropagation();
-        const config = { type: "custom:swiss-transport-card", ...ev.detail.value };
-        if (!config.title) delete config.title;
-        // Unset or matching the integration's count means "auto": don't
-        // pin it, so later Configure-dialog changes keep applying.
-        if (!config.rows || config.rows === this._autoRows()) delete config.rows;
-        // Keep the config clean: only store the toggles when turned off.
-        if (config.show_clock !== false) delete config.show_clock;
-        if (config.show_type !== false) delete config.show_type;
-        if (config.show_occupancy !== false) delete config.show_occupancy;
-        if (config.show_alerts !== false) delete config.show_alerts;
-        // Default is 3; only persist when the user chose something else.
-        if (config.max_alerts === "" || config.max_alerts === null || config.max_alerts === 3) delete config.max_alerts;
-        if (!config.datetime_entity) delete config.datetime_entity;
-        if (!config.mode_entity) delete config.mode_entity;
+        const config = cleanBoardOptions({ type: "custom:swiss-transport-card", ...ev.detail.value }, this._autoRows());
         this.dispatchEvent(
           new CustomEvent("config-changed", { detail: { config }, bubbles: true, composed: true })
         );
@@ -957,29 +1036,11 @@ class SwissTransportCardEditor extends HTMLElement {
     this._form.hass = this._hass;
     this._form.data = {
       entity: this._config.entity || "",
-      title: this._config.title || "",
-      style: isClassic(this._config) ? "classic" : "sbb",
-      rows: this._config.rows || this._autoRows(),
-      show_clock: this._config.show_clock !== false,
-      show_type: this._config.show_type !== false,
-      show_occupancy: this._config.show_occupancy !== false,
-      show_alerts: this._config.show_alerts !== false,
-      max_alerts: Number.isFinite(parseInt(this._config.max_alerts, 10)) ? parseInt(this._config.max_alerts, 10) : 3,
-      datetime_entity: this._config.datetime_entity || "",
-      mode_entity: this._config.mode_entity || "",
+      ...boardOptionData(this._config, this._autoRows()),
     };
     this._form.schema = [
       { name: "entity", required: true, selector: { entity: { domain: "sensor", integration: "swiss_transport" } } },
-      { name: "title", selector: { text: {} } },
-      { name: "style", selector: styleSelector(lang) },
-      { name: "rows", selector: { number: { min: 1, max: 20, mode: "box" } } },
-      { name: "show_clock", selector: { boolean: {} } },
-      { name: "show_type", selector: { boolean: {} } },
-      { name: "show_occupancy", selector: { boolean: {} } },
-      { name: "show_alerts", selector: { boolean: {} } },
-      { name: "max_alerts", selector: { number: { min: 0, max: 20, mode: "box" } } },
-      { name: "datetime_entity", selector: { entity: { domain: "datetime" } } },
-      { name: "mode_entity", selector: { entity: { domain: "select" } } },
+      ...boardOptionSchema(lang),
     ];
     this._form.computeLabel = (schema) =>
       (EDITOR_LABELS[schema.name] && (EDITOR_LABELS[schema.name][lang] || EDITOR_LABELS[schema.name].en)) ||
@@ -1640,6 +1701,342 @@ window.customCards.push({
   type: "swiss-transport-board-card",
   name: "Swiss Transport",
   description: "A departure board of a stop or a board of a saved route. Pick your stop or route.",
+  preview: true,
+});
+
+/* ------------------------------------------------------------------ *
+ * swiss-transport-multi-stop-card — several stops on one board: the   *
+ * departures of two or more station sensors merged into one list,     *
+ * ordered by when they really leave (timetable plus delay). A coloured *
+ * stripe at the row's left edge names the stop, explained by a legend  *
+ * in the head. Reuses the station card's rendering.                    *
+ * ------------------------------------------------------------------ */
+
+// Stop colours by position: told apart from each other and from the
+// mode colours, readable on light and dark themes.
+const STOP_PALETTE = ["#e65100", "#8e24aa", "#00897b", "#d81b60", "#fbc02d", "#546e7a"];
+
+/* `entities` entries may be an entity id or { entity, name, color }. */
+function normalizeStops(entities) {
+  return (Array.isArray(entities) ? entities : [])
+    .map((e) => (typeof e === "string" ? { entity: e } : e))
+    .filter((e) => e && typeof e.entity === "string" && e.entity);
+}
+
+function stopColor(stop, idx) {
+  return safeColor(stop && stop.color) || STOP_PALETTE[idx % STOP_PALETTE.length];
+}
+
+/* A station sensor carries `departures`; a route sensor (`connections`)
+ * has no place on a departure board. */
+function isStationSensor(st) {
+  return !!(st && st.attributes && Array.isArray(st.attributes.departures));
+}
+
+/* Real departure in seconds: the timetable plus the delay. */
+function realDepartureTs(d) {
+  return (d.departure_ts || 0) + (Number.isFinite(d.delay) ? d.delay * 60 : 0);
+}
+
+/* Merge the boards of several stops and order them by real departure; at
+ * the same moment the stop listed first comes first. */
+function mergeBoards(lists) {
+  return lists
+    .flat()
+    .sort((a, b) => realDepartureTs(a) - realDepartureTs(b) || a._stop - b._stop);
+}
+
+class SwissTransportMultiStopCard extends SwissTransportCard {
+  setConfig(config) {
+    const stops = normalizeStops(config && config.entities);
+    if (!stops.length) {
+      throw new Error("swiss-transport-multi-stop-card: 'entities' is required");
+    }
+    this._stopCfg = stops;
+    // The inherited code reads `entity`; it points at the first stop.
+    this._config = { ...config, entity: stops[0].entity };
+    if (!this._root) this._root = this.attachShadow({ mode: "open" });
+  }
+
+  static getConfigElement() {
+    return document.createElement("swiss-transport-multi-stop-card-editor");
+  }
+
+  static getStubConfig(hass, entities) {
+    const states = (hass && hass.states) || {};
+    const found = (entities || [])
+      .filter((x) => x.startsWith("sensor.swiss_transport_") && isStationSensor(states[x]))
+      .slice(0, 2);
+    return { entities: found };
+  }
+
+  /* The configured stops whose sensor is a station board, with their
+   * position in the config (which keeps a stop's default colour). */
+  _stops() {
+    const states = (this._hass && this._hass.states) || {};
+    return this._stopCfg
+      .map((cfg, idx) => ({ ...cfg, idx, st: states[cfg.entity] }))
+      .filter((s) => isStationSensor(s.st));
+  }
+
+  _stopName(s) {
+    const a = (s.st && s.st.attributes) || {};
+    return s.name || a.station_name || a.friendly_name || s.entity;
+  }
+
+  _tag(list, s) {
+    const station = (s.st && s.st.attributes && s.st.attributes.station_name) || "";
+    return list.map((d) => ({ ...d, _stop: s.idx, _station: station }));
+  }
+
+  _departures() {
+    if (this._mode() !== "live" && this._selTime() && Array.isArray(this._fetched)) {
+      return this._fetched;
+    }
+    return mergeBoards(this._stops().map((s) => this._tag(s.st.attributes.departures, s)));
+  }
+
+  // Timetable mode: fetch the board of every stop for the selected moment.
+  // A stop whose request fails shows nothing; the others stay on the board.
+  _maybeFetch() {
+    const mode = this._mode();
+    const sel = this._selTime();
+    if (mode === "live" || !sel) {
+      this._sig = null;
+      this._fetched = null;
+      return;
+    }
+    const stops = this._stops().filter((s) => s.st.attributes.station_id);
+    if (!stops.length) return;
+    const arrival = mode === "arrive";
+    const limit = this._maxRows();
+    const ids = stops.map((s) => `${s.idx}:${s.st.attributes.station_id}:${s.st.attributes.line_label}`).join(",");
+    const sig = `${ids}|${sel.datetime}|${arrival}|${limit}`;
+    if (sig === this._sig) return;
+    this._sig = sig;
+    Promise.all(
+      stops.map((s) =>
+        fetchBoard(s.st.attributes.station_id, limit, sel.datetime, arrival, s.st.attributes.line_label)
+          .then((list) => this._tag(list, s))
+          .catch(() => [])
+      )
+    ).then((lists) => {
+      if (this._sig === sig) {
+        this._fetched = mergeBoards(lists);
+        this._render();
+      }
+    });
+  }
+
+  // The largest number of departures any of the stops fetches: the first
+  // that many of the merged list are complete, as every stop delivers its
+  // own first ones.
+  _fetchMax() {
+    const counts = this._stops()
+      .map((s) => fetchLimit(s.st, "departure_count"))
+      .filter((n) => Number.isFinite(n) && n > 0);
+    return counts.length ? Math.max(...counts) : NaN;
+  }
+
+  _maxRows() {
+    const n = parseInt(this._config.rows, 10);
+    if (Number.isFinite(n) && n > 0) return n;
+    const max = this._fetchMax();
+    return Number.isFinite(max) ? max : 8;
+  }
+
+  _headInfo() {
+    return { title: this._config.title || "", address: "" };
+  }
+
+  // Without a title, the legend takes the title row.
+  _titleHtml(title, lang) {
+    if (title) return super._titleHtml(title, lang);
+    return this._legend("astitle");
+  }
+
+  _legendHtml() {
+    return this._config.title ? this._legend("") : "";
+  }
+
+  _legend(cls) {
+    const items = this._stops()
+      .map(
+        (s) =>
+          `<span class="stop"><span class="dot" style="background:${stopColor(s, s.idx)};"></span><span class="stopname">${this._escape(this._stopName(s))}</span></span>`
+      )
+      .join("");
+    return `<div class="legend${cls ? ` ${cls}` : ""}">${items}</div>`;
+  }
+
+  // The disruptions of all stops; one that several stops report shows once.
+  _alertsList(ttMode) {
+    if (ttMode) return [];
+    const seen = new Set();
+    const out = [];
+    for (const s of this._stops()) {
+      const alerts = Array.isArray(s.st.attributes.alerts) ? s.st.attributes.alerts : [];
+      for (const a of alerts) {
+        if (!seen.has(a)) {
+          seen.add(a);
+          out.push(a);
+        }
+      }
+    }
+    return out;
+  }
+
+  _limitHint(ttMode, lang) {
+    if (ttMode) return "";
+    const n = parseInt(this._config.rows, 10);
+    const max = this._fetchMax();
+    if (!Number.isFinite(n) || n <= 0 || !Number.isFinite(max) || n <= max) return "";
+    return (LIMIT_HINT[lang] || LIMIT_HINT.en).replace("{n}", max);
+  }
+
+  _rowStripe(d) {
+    return Number.isInteger(d._stop) ? stopColor(this._stopCfg[d._stop], d._stop) : null;
+  }
+
+  _extraCss() {
+    return `
+        .striped { padding-left: 10px; }
+        .legend {
+          display: flex; flex-wrap: wrap; gap: 2px 14px; min-width: 0;
+          font-size: 0.85em; color: var(--secondary-text-color);
+        }
+        .legend.astitle { font-size: 1.15em; font-weight: 500; color: var(--primary-text-color); }
+        .legend .stop { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+        .legend .stopname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .legend .dot { flex: none; width: 4px; height: 1em; border-radius: 2px; }`;
+  }
+}
+
+customElements.define("swiss-transport-multi-stop-card", SwissTransportMultiStopCard);
+
+const hexToRgb = (hex) => {
+  const h = safeColor(hex);
+  if (!h || (h.length !== 4 && h.length !== 7)) return null;
+  const full = h.length === 4 ? h.slice(1).split("").map((c) => c + c).join("") : h.slice(1);
+  return [0, 2, 4].map((i) => parseInt(full.substr(i, 2), 16));
+};
+const rgbToHex = (rgb) =>
+  Array.isArray(rgb) && rgb.length === 3 && rgb.every((n) => Number.isInteger(n) && n >= 0 && n <= 255)
+    ? "#" + rgb.map((n) => n.toString(16).padStart(2, "0")).join("")
+    : null;
+
+class SwissTransportMultiStopCardEditor extends HTMLElement {
+  setConfig(config) {
+    this._config = config;
+    this._render();
+  }
+
+  set hass(hass) {
+    this._hass = hass;
+    this._render();
+  }
+
+  _autoRows() {
+    const states = (this._hass && this._hass.states) || {};
+    const counts = normalizeStops(this._config.entities)
+      .map((s) => fetchLimit(states[s.entity], "departure_count"))
+      .filter((n) => Number.isFinite(n) && n > 0);
+    return counts.length ? Math.max(...counts) : 8;
+  }
+
+  _render() {
+    if (!this._hass || !this._config) return;
+    const stops = normalizeStops(this._config.entities);
+    if (!this._form) {
+      this._form = document.createElement("ha-form");
+      this._form.addEventListener("value-changed", (ev) => {
+        ev.stopPropagation();
+        const v = { ...ev.detail.value };
+        const prev = normalizeStops(this._config.entities);
+        // Name and colour are keyed by the entity id, so they follow their
+        // stop when another one is added or removed.
+        const entities = (v.entities || []).map((id, idx) => {
+          const old = prev.find((s) => s.entity === id) || {};
+          const name = (v[`name:${id}`] !== undefined ? v[`name:${id}`] : old.name || "").trim();
+          const picked = v[`color:${id}`] !== undefined ? rgbToHex(v[`color:${id}`]) : safeColor(old.color);
+          const color = picked && picked !== STOP_PALETTE[idx % STOP_PALETTE.length] ? picked : null;
+          if (!name && !color) return id;
+          const e = { entity: id };
+          if (name) e.name = name;
+          if (color) e.color = color;
+          return e;
+        });
+        for (const k of Object.keys(v)) {
+          if (k.startsWith("name:") || k.startsWith("color:")) delete v[k];
+        }
+        const config = cleanBoardOptions(
+          { type: "custom:swiss-transport-multi-stop-card", ...v, entities },
+          this._autoRows()
+        );
+        this.dispatchEvent(new CustomEvent("config-changed", { detail: { config }, bubbles: true, composed: true }));
+      });
+      this.appendChild(this._form);
+      this._hint = document.createElement("div");
+      this._hint.setAttribute("style", "color: var(--secondary-text-color); font-size: 0.85em; padding: 6px 2px 0;");
+      this.appendChild(this._hint);
+    }
+    const lang = (this._hass.language || "en").split("-")[0];
+    const label = (key) => (EDITOR_LABELS[key] && (EDITOR_LABELS[key][lang] || EDITOR_LABELS[key].en)) || key;
+    const states = this._hass.states;
+    // Only station boards can be picked; route sensors have no departures.
+    const stationSensors = Object.keys(states).filter(
+      (id) => id.startsWith("sensor.") && isStationSensor(states[id])
+    );
+    const data = {
+      entities: stops.map((s) => s.entity),
+      ...boardOptionData(this._config, this._autoRows()),
+    };
+    const stopSchema = stops.map((s, idx) => {
+      data[`name:${s.entity}`] = s.name || "";
+      data[`color:${s.entity}`] = hexToRgb(stopColor(s, idx));
+      const st = states[s.entity];
+      return {
+        type: "expandable",
+        name: `stop_${idx}`,
+        flatten: true,
+        title: (st && st.attributes && (st.attributes.station_name || st.attributes.friendly_name)) || s.entity,
+        schema: [
+          { name: `name:${s.entity}`, selector: { text: {} } },
+          { name: `color:${s.entity}`, selector: { color_rgb: {} } },
+        ],
+      };
+    });
+    this._form.hass = this._hass;
+    this._form.data = data;
+    this._form.schema = [
+      {
+        name: "entities",
+        required: true,
+        selector: {
+          entity: { multiple: true, domain: "sensor", integration: "swiss_transport", include_entities: stationSensors },
+        },
+      },
+      ...stopSchema,
+      ...boardOptionSchema(lang),
+    ];
+    this._form.computeLabel = (schema) => {
+      if (schema.name.startsWith("name:")) return label("stop_name");
+      if (schema.name.startsWith("color:")) return label("stop_color");
+      return label(schema.name);
+    };
+    const n = parseInt(this._config.rows, 10);
+    const max = this._autoRows();
+    this._hint.textContent =
+      Number.isFinite(n) && n > max ? (LIMIT_HINT[lang] || LIMIT_HINT.en).replace("{n}", max) : "";
+  }
+}
+
+customElements.define("swiss-transport-multi-stop-card-editor", SwissTransportMultiStopCardEditor);
+
+window.customCards.push({
+  type: "swiss-transport-multi-stop-card",
+  name: "Swiss Transport (several stops)",
+  description: "One departure board for several stops, ordered by when the departures really leave. A coloured stripe names the stop.",
   preview: true,
 });
 

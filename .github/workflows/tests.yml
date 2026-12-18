@@ -28,5 +28,7 @@ jobs:
       - name: Run the tests
         run: python -m pytest -q --cov=custom_components/swiss_transport --cov-branch --cov-report=term-missing:skip-covered --cov-fail-under=95
 
-      - name: Run the card test
-        run: node tests/frontend/connection-card.test.mjs
+      - name: Run the card tests
+        run: |
+          node tests/frontend/connection-card.test.mjs
+          node tests/frontend/multi-stop-card.test.mjs
