@@ -64,7 +64,8 @@ const BUS = [
 ];
 const states = (extra = {}) => ({
   "sensor.tram": { attributes: { station_name: "Tramstop", departures: TRAM, departure_count: 3, limit: 3 } },
-  "sensor.bus": { attributes: { station_name: "Busstop", departures: BUS, departure_count: 2, limit: 2 } },
+  // The bus stop has only two departures left of the four it may deliver.
+  "sensor.bus": { attributes: { station_name: "Busstop", departures: BUS, departure_count: 2, limit: 4 } },
   "sensor.route": { attributes: { connections: [], from_name: "A", to_name: "B" } },
   ...extra,
 });
@@ -131,14 +132,38 @@ assert.deepEqual(order(html), ["Bus-A", "Bus-B"]);
 assert.throws(() => new Multi().setConfig({ entities: [] }), /entities/);
 assert.throws(() => new Multi().setConfig({}), /entities/);
 
-// Rows: by default the largest fetch count of the stops (3 here).
-assert.equal(order(render({ rows: undefined }).shadowRoot.innerHTML).length, 3, "max(3, 2) rows");
-assert.equal(order(render({ rows: 4 }).shadowRoot.innerHTML).length, 4);
+// Rows: by default the largest fetch count of the stops (4 here).
+assert.equal(order(render({ rows: undefined }).shadowRoot.innerHTML).length, 4, "max(3, 4) rows");
+assert.equal(order(render({ rows: 3 }).shadowRoot.innerHTML).length, 3);
 // More rows than any sensor fetches: the hint names the largest count.
 html = render({ rows: 9 }).shadowRoot.innerHTML;
-assert.ok(html.includes('class="limit-hint"') && html.includes("höchstens 3 Einträge"));
+assert.ok(html.includes('class="limit-hint"') && html.includes("höchstens 4 Einträge"));
 assert.ok(!render({ rows: 3 }).shadowRoot.innerHTML.includes('class="limit-hint"'));
 assert.ok(!render({ rows: undefined }).shadowRoot.innerHTML.includes('class="limit-hint"'));
+
+// A stop that delivered all it fetches has more departures after its last
+// one, which the card does not know. The list ends there, so that its tail
+// does not hold the other stop alone: three trams every 2 minutes and eight
+// buses every 5 leave out the buses after the last tram.
+{
+  const trams = [2, 4, 6].map((m) => dep(m, `Tram+${m}`));
+  const buses = [5, 10, 15, 20, 25, 30, 35, 40].map((m) => dep(m, `Bus+${m}`, { category: "B", line: "31", number: "31" }));
+  const uneven = {
+    "sensor.tram": { attributes: { station_name: "Tramstop", departures: trams, departure_count: 3, limit: 3 } },
+    "sensor.bus": { attributes: { station_name: "Busstop", departures: buses, departure_count: 8, limit: 8 } },
+  };
+  html = render({ rows: undefined }, uneven).shadowRoot.innerHTML;
+  assert.deepEqual(order(html), ["Tram+2", "Tram+4", "Bus+5", "Tram+6"]);
+  assert.ok(!html.includes('class="limit-hint"'), "no hint while no row count is pinned");
+  // Fewer rows than pinned: the hint names the count of the stop that ran out.
+  html = render({ rows: 6 }, uneven).shadowRoot.innerHTML;
+  assert.equal(order(html).length, 4);
+  assert.ok(html.includes('class="limit-hint"') && html.includes("höchstens 3 Einträge"));
+  assert.ok(!render({ rows: 4 }, uneven).shadowRoot.innerHTML.includes('class="limit-hint"'));
+  // A delayed departure scheduled before that moment stays on the board.
+  const late = { ...uneven, "sensor.bus": { attributes: { ...uneven["sensor.bus"].attributes, departures: [dep(5, "Bus-late", { category: "B", delay: 4 }), ...buses.slice(1)] } } };
+  assert.deepEqual(order(render({ rows: undefined }, late).shadowRoot.innerHTML), ["Tram+2", "Tram+4", "Tram+6", "Bus-late"]);
+}
 
 // Disruptions of all stops, a shared one once.
 html = render({ max_alerts: 0 }, {
@@ -189,6 +214,44 @@ globalThis.fetch = async (url) => {
   // Same query again: no new requests.
   card.hass = { language: "de", states: tt };
   assert.equal(asked.length, 3);
+}
+
+// The editor: a colour with transparency is shown by its colour and survives
+// a change of another field; a newly picked colour replaces it.
+{
+  const real = globalThis.document.createElement;
+  const made = [];
+  globalThis.document.createElement = () => {
+    const el = { listeners: {}, addEventListener: (name, fn) => (el.listeners[name] = fn), setAttribute() {} };
+    made.push(el);
+    return el;
+  };
+  globalThis.CustomEvent = class { constructor(type, init) { this.type = type; this.detail = init.detail; } };
+  const Editor = defined["swiss-transport-multi-stop-card-editor"];
+  const open = (entities) => {
+    made.length = 0;
+    const editor = new Editor();
+    const sent = [];
+    editor.appendChild = () => {};
+    editor.dispatchEvent = (ev) => sent.push(ev.detail.config);
+    editor._hass = { language: "en", states: states() };
+    editor.setConfig({ type: "custom:swiss-transport-multi-stop-card", entities });
+    const form = made[0];
+    const change = (patch) => {
+      form.listeners["value-changed"]({ stopPropagation() {}, detail: { value: { ...form.data, ...patch } } });
+      return sent[sent.length - 1].entities;
+    };
+    return { form, change };
+  };
+  for (const [color, rgb] of [["#2e7d3280", [46, 125, 50]], ["#abc8", [170, 187, 204]], ["#abc", [170, 187, 204]]]) {
+    const { form, change } = open([{ entity: "sensor.tram", color }, "sensor.bus"]);
+    assert.deepEqual(form.data["color:sensor.tram"], rgb, `${color} shown by its colour`);
+    assert.deepEqual(change({ "name:sensor.tram": "Tram" }), [{ entity: "sensor.tram", name: "Tram", color }, "sensor.bus"]);
+    assert.deepEqual(change({ "color:sensor.tram": [1, 2, 3] })[0], { entity: "sensor.tram", color: "#010203" });
+  }
+  // A stop without a colour of its own keeps the short form.
+  assert.deepEqual(open(["sensor.tram", "sensor.bus"]).change({}), ["sensor.tram", "sensor.bus"]);
+  globalThis.document.createElement = real;
 }
 
 // The station card itself is unchanged: no stripe, no legend, own title.

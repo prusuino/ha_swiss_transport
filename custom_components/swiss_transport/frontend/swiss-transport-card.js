@@ -1739,11 +1739,32 @@ function realDepartureTs(d) {
 }
 
 /* Merge the boards of several stops and order them by real departure; at
- * the same moment the stop listed first comes first. */
-function mergeBoards(lists) {
-  return lists
-    .flat()
+ * the same moment the stop listed first comes first.
+ *
+ * `limits` names how many departures were asked of each stop. A stop that
+ * delivered that many has more to come after its last one, which the card
+ * does not know: the merged list is complete only up to that moment, so it
+ * ends there. Otherwise its tail would hold the other stops alone and look
+ * as if the first one had no departures any more. `cutBy` on the result is
+ * the count of the stop that ended the list, when departures were left out. */
+function mergeBoards(lists, limits = []) {
+  let horizon = Infinity;
+  let cutBy = null;
+  lists.forEach((list, i) => {
+    const limit = limits[i];
+    if (!Number.isFinite(limit) || limit <= 0 || list.length < limit) return;
+    const last = Math.max(...list.map((d) => d.departure_ts || 0));
+    if (last < horizon) {
+      horizon = last;
+      cutBy = limit;
+    }
+  });
+  const all = lists.flat();
+  const merged = all
+    .filter((d) => (d.departure_ts || 0) <= horizon)
     .sort((a, b) => realDepartureTs(a) - realDepartureTs(b) || a._stop - b._stop);
+  merged.cutBy = merged.length < all.length ? cutBy : null;
+  return merged;
 }
 
 class SwissTransportMultiStopCard extends SwissTransportCard {
@@ -1793,7 +1814,11 @@ class SwissTransportMultiStopCard extends SwissTransportCard {
     if (this._mode() !== "live" && this._selTime() && Array.isArray(this._fetched)) {
       return this._fetched;
     }
-    return mergeBoards(this._stops().map((s) => this._tag(s.st.attributes.departures, s)));
+    const stops = this._stops();
+    return mergeBoards(
+      stops.map((s) => this._tag(s.st.attributes.departures, s)),
+      stops.map((s) => fetchLimit(s.st, "departure_count"))
+    );
   }
 
   // Timetable mode: fetch the board of every stop for the selected moment.
@@ -1822,15 +1847,14 @@ class SwissTransportMultiStopCard extends SwissTransportCard {
       )
     ).then((lists) => {
       if (this._sig === sig) {
-        this._fetched = mergeBoards(lists);
+        this._fetched = mergeBoards(lists, lists.map(() => limit));
         this._render();
       }
     });
   }
 
-  // The largest number of departures any of the stops fetches: the first
-  // that many of the merged list are complete, as every stop delivers its
-  // own first ones.
+  // The largest number of departures any of the stops fetches. The merged
+  // list can be shorter: it ends where the first stop runs out (mergeBoards).
   _fetchMax() {
     const counts = this._stops()
       .map((s) => fetchLimit(s.st, "departure_count"))
@@ -1889,9 +1913,13 @@ class SwissTransportMultiStopCard extends SwissTransportCard {
   _limitHint(ttMode, lang) {
     if (ttMode) return "";
     const n = parseInt(this._config.rows, 10);
+    if (!Number.isFinite(n) || n <= 0) return "";
+    const hint = (count) => (LIMIT_HINT[lang] || LIMIT_HINT.en).replace("{n}", count);
+    // Fewer rows than asked for because one stop ran out: name its count.
+    const deps = this._departures();
+    if (deps.cutBy && deps.length < n) return hint(deps.cutBy);
     const max = this._fetchMax();
-    if (!Number.isFinite(n) || n <= 0 || !Number.isFinite(max) || n <= max) return "";
-    return (LIMIT_HINT[lang] || LIMIT_HINT.en).replace("{n}", max);
+    return Number.isFinite(max) && n > max ? hint(max) : "";
   }
 
   _rowStripe(d) {
@@ -1914,11 +1942,23 @@ class SwissTransportMultiStopCard extends SwissTransportCard {
 
 customElements.define("swiss-transport-multi-stop-card", SwissTransportMultiStopCard);
 
+// The colour picker of the editor knows red, green and blue only: of a
+// colour with transparency (#rgba, #rrggbbaa) it shows the colour itself.
 const hexToRgb = (hex) => {
   const h = safeColor(hex);
-  if (!h || (h.length !== 4 && h.length !== 7)) return null;
-  const full = h.length === 4 ? h.slice(1).split("").map((c) => c + c).join("") : h.slice(1);
+  if (!h || ![4, 5, 7, 9].includes(h.length)) return null;
+  const digits = h.slice(1);
+  const full = digits.length <= 4 ? digits.split("").map((c) => c + c).join("") : digits;
   return [0, 2, 4].map((i) => parseInt(full.substr(i, 2), 16));
+};
+// The colour the editor writes back: the configured one as it is while the
+// picker still shows it, so that a transparency or a short notation survives
+// a change of another field.
+const pickedColor = (rgb, configured) => {
+  const old = safeColor(configured);
+  const shown = hexToRgb(old);
+  if (old && shown && Array.isArray(rgb) && shown.every((n, i) => n === rgb[i])) return old;
+  return rgbToHex(rgb);
 };
 const rgbToHex = (rgb) =>
   Array.isArray(rgb) && rgb.length === 3 && rgb.every((n) => Number.isInteger(n) && n >= 0 && n <= 255)
@@ -1958,7 +1998,7 @@ class SwissTransportMultiStopCardEditor extends HTMLElement {
         const entities = (v.entities || []).map((id, idx) => {
           const old = prev.find((s) => s.entity === id) || {};
           const name = (v[`name:${id}`] !== undefined ? v[`name:${id}`] : old.name || "").trim();
-          const picked = v[`color:${id}`] !== undefined ? rgbToHex(v[`color:${id}`]) : safeColor(old.color);
+          const picked = v[`color:${id}`] !== undefined ? pickedColor(v[`color:${id}`], old.color) : safeColor(old.color);
           const color = picked && picked !== STOP_PALETTE[idx % STOP_PALETTE.length] ? picked : null;
           if (!name && !color) return id;
           const e = { entity: id };

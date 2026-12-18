@@ -1,8 +1,10 @@
 # Changelog
 
-## Unreleased
+## 1.20.0 — 2026-12-18
 
-- **New card: several stops on one board.** `swiss-transport-multi-stop-card` merges the departure boards of two or more stops, for example a tram stop and a bus stop around the corner, into one list ordered by when the departures really leave (timetable plus delay). A coloured stripe at the left of each row names the stop, with a legend in the head; name and colour of each stop can be set in the visual editor. It follows timetable browsing like the other boards and shows the disruptions of all stops together. The other cards are unchanged.
+- **New card: several stops on one board**, contributed by @cnb2412 ([#9](https://github.com/prusuino/ha_swiss_transport/pull/9)) — thank you. `swiss-transport-multi-stop-card` merges the departure boards of two or more stops, for example a tram stop and a bus stop around the corner, into one list ordered by when the departures really leave (timetable plus delay). A coloured stripe at the left of each row names the stop, with a legend in the head; name and colour of each stop can be set in the visual editor. It follows timetable browsing like the other boards and shows the disruptions of all stops together. The other cards are unchanged.
+- The merged list ends where the first stop runs out of fetched departures, so its tail never holds one stop alone; a row count pinned above that shows the hint that names the count to raise.
+- In the editor of the new card a stop colour with transparency (`#2e7d3280`) is shown by its colour and stays as written when another field changes.
 
 ## 1.19.1 — 2026-12-15
 
