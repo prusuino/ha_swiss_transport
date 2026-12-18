@@ -14,6 +14,7 @@ const HDR_TO = { de: "Nach", en: "To", fr: "Direction", it: "Direzione" };
 // only the column header changes (Nach → Von), mirroring real arrival boards.
 const HDR_FROM = { de: "Von", en: "From", fr: "Provenance", it: "Provenienza" };
 const HDR_PLATFORM = { de: "Gleis", en: "Platform", fr: "Voie", it: "Binario" };
+const HDR_PLATFORM_SHORT = { de: "Gl.", en: "Pl.", fr: "Voie", it: "Bin." };
 const HDR_OCC = { de: "Ausl.", en: "Occ.", fr: "Occ.", it: "Occ." };
 const HDR_INFO = { de: "Hinweis", en: "Info", fr: "Info", it: "Info" };
 const NOW_WORD = { de: "jetzt", en: "now", fr: "maint.", it: "ora" };
@@ -691,11 +692,12 @@ class SwissTransportCard extends HTMLElement {
       deps.some((d) => Number.isFinite(d.occupancy) && d.occupancy > 0);
     // minmax(0, 1fr) lets the destination shrink (with ellipsis) so the board
     // never overflows the card at any width/zoom.
-    const col = ["auto", "auto", "auto", "minmax(0, 1fr)"];
-    if (anyPlatform) col.push("auto");
-    if (anyOcc) col.push("auto");
-    col.push("auto"); // hint
-    const cols = col.join(" ");
+    // Three layouts by the width of the card (chosen by container queries):
+    // all columns, without the occupancy, and without the countdown too, so
+    // that the destination keeps room on a narrow card.
+    const layout = (occ, countdown) =>
+      ["auto", "auto", ...(countdown ? ["auto"] : []), "minmax(0, 1fr)", ...(anyPlatform ? ["auto"] : []), ...(occ ? ["auto"] : []), "auto"].join(" ");
+    const cols = `--cols:${layout(anyOcc, true)};--cols-m:${layout(false, true)};--cols-s:${layout(false, false)};`;
 
     // In arrival view the direction column shows where the service comes from.
     const arrView = this._mode() === "arrive" && !!this._selTime();
@@ -704,10 +706,10 @@ class SwissTransportCard extends HTMLElement {
     const header = `
       <div class="cell hdr${anyStripe ? " striped" : ""}"></div>
       <div class="cell hdr">${HDR_TIME[lang] || HDR_TIME.en}</div>
-      <div class="cell hdr">${HDR_IN[lang] || HDR_IN.en}</div>
+      <div class="cell hdr c-in">${HDR_IN[lang] || HDR_IN.en}</div>
       <div class="cell hdr">${hdrDir}</div>
-      ${anyPlatform ? `<div class="cell hdr">${HDR_PLATFORM[lang] || HDR_PLATFORM.en}</div>` : ""}
-      ${anyOcc ? `<div class="cell hdr occ">${HDR_OCC[lang] || HDR_OCC.en}</div>` : ""}
+      ${anyPlatform ? `<div class="cell hdr"><span class="h-long">${HDR_PLATFORM[lang] || HDR_PLATFORM.en}</span><span class="h-short">${HDR_PLATFORM_SHORT[lang] || HDR_PLATFORM_SHORT.en}</span></div>` : ""}
+      ${anyOcc ? `<div class="cell hdr occ c-occ">${HDR_OCC[lang] || HDR_OCC.en}</div>` : ""}
       <div class="cell hdr">${HDR_INFO[lang] || HDR_INFO.en}</div>`;
 
     const darkMode = isDarkTheme(this);
@@ -764,7 +766,7 @@ class SwissTransportCard extends HTMLElement {
           hintHtml = this._escape((LATE_FMT[lang] || LATE_FMT.en).replace("{n}", delay));
         }
         const occCell = anyOcc
-          ? `<div class="cell occ">${
+          ? `<div class="cell occ c-occ">${
               Number.isFinite(d.occupancy) && d.occupancy > 0
                 ? `<ha-icon icon="${OCC_ICON[d.occupancy]}" style="color:${OCC_COLOR[d.occupancy]};--mdc-icon-size:20px;"></ha-icon>`
                 : ""
@@ -779,7 +781,7 @@ class SwissTransportCard extends HTMLElement {
             <div class="badge ${pcls}" style="${badgeStyle}">${this._escape(badgeText)}</div>
           </div>
           <div class="cell zeit${cancelled ? " cancelled" : ""}">${this._escape(timeStr)}</div>
-          <div class="cell cd">${this._escape(countdown)}</div>
+          <div class="cell cd c-in">${this._escape(countdown)}</div>
           <div class="cell to"><span class="totxt">${this._escape(d.to || "")}</span></div>
           ${anyPlatform ? `<div class="cell platform${d.platform_changed ? " chg" : ""}">${this._escape(d.platform || "")}</div>` : ""}
           ${occCell}
@@ -833,9 +835,23 @@ class SwissTransportCard extends HTMLElement {
           display: grid;
           /* Real-board column order: symbol · Zeit · in · Nach · Gleis ·
            * Hinweis. The destination flexes (1fr) so the card never overflows;
-           * grid-template-columns is set inline (the Gleis column is dropped
-           * for bus/tram stops). */
+           * the column layouts are set inline as --cols, --cols-m and
+           * --cols-s (the Gleis column is dropped for bus/tram stops). */
+          grid-template-columns: var(--cols);
           column-gap: 12px; align-items: center;
+        }
+        ha-card { container-type: inline-size; }
+        .h-short { display: none; }
+        /* A narrow card drops the occupancy first, then the countdown. */
+        @container (max-width: 440px) {
+          .board { grid-template-columns: var(--cols-m); column-gap: 8px; }
+          .cell.c-occ, .h-long { display: none; }
+          .h-short { display: inline; }
+        }
+        @container (max-width: 360px) {
+          .board { grid-template-columns: var(--cols-s); }
+          .cell.c-in { display: none; }
+          .wrap { padding: 10px 10px 12px; }
         }
         .cell {
           display: flex; align-items: center; min-height: 34px;
@@ -903,7 +919,7 @@ class SwissTransportCard extends HTMLElement {
           </div>
           ${ttHtml}
           ${alertsHtml}
-          ${rows ? `<div class="board" style="grid-template-columns:${cols};">${header}${rows}</div>` : `<div class="empty">${emptyWord[lang] || emptyWord.en}</div>`}
+          ${rows ? `<div class="board" style="${cols}">${header}${rows}</div>` : `<div class="empty">${emptyWord[lang] || emptyWord.en}</div>`}
           ${limitHint ? `<div class="limit-hint">${this._escape(limitHint)}</div>` : ""}
         </div>
       </ha-card>`;
@@ -1280,15 +1296,12 @@ class SwissTransportConnectionCard extends HTMLElement {
     const showArr = this._config.show_arrival !== false;
     const anyDepPf = cons.some((c) => c.dep_platform);
     const anyArrPf = showArr && cons.some((c) => c.arr_platform);
-    const ccol = ["auto"]; // Ab
-    if (anyDepPf) ccol.push("auto"); // Gleis (ab)
-    ccol.push("auto"); // in
-    ccol.push("1fr"); // Linie
-    if (showArr) ccol.push("auto"); // An
-    if (anyArrPf) ccol.push("auto"); // Gleis (an)
-    if (showArr) ccol.push("auto"); // Dauer
-    const cCols = ccol.join(" ");
-    const pfHdr = HDR_PLATFORM[lang] || HDR_PLATFORM.en;
+    // Ab · [Gleis] · in · Linie · An · [Gleis] · Dauer. A narrow card
+    // (container query) drops the duration so that the rest keeps its room.
+    const cLayout = (dur) =>
+      ["auto", ...(anyDepPf ? ["auto"] : []), "auto", "1fr", ...(showArr ? ["auto"] : []), ...(anyArrPf ? ["auto"] : []), ...(showArr && dur ? ["auto"] : [])].join(" ");
+    const cCols = `--cols:${cLayout(true)};--cols-s:${cLayout(false)};`;
+    const pfHdr = `<span class="h-long">${HDR_PLATFORM[lang] || HDR_PLATFORM.en}</span><span class="h-short">${HDR_PLATFORM_SHORT[lang] || HDR_PLATFORM_SHORT.en}</span>`;
 
     const header = `
       <div class="cell hdr">${C_HDR_DEP[lang] || C_HDR_DEP.en}</div>
@@ -1297,7 +1310,7 @@ class SwissTransportConnectionCard extends HTMLElement {
       <div class="cell hdr">${C_HDR_LINE[lang] || C_HDR_LINE.en}</div>
       ${showArr ? `<div class="cell hdr">${C_HDR_ARR[lang] || C_HDR_ARR.en}</div>` : ""}
       ${anyArrPf ? `<div class="cell hdr">${pfHdr}</div>` : ""}
-      ${showArr ? `<div class="cell hdr">${C_HDR_DUR[lang] || C_HDR_DUR.en}</div>` : ""}`;
+      ${showArr ? `<div class="cell hdr c-dur">${C_HDR_DUR[lang] || C_HDR_DUR.en}</div>` : ""}`;
 
     const rows = cons
       .map((c) => {
@@ -1394,7 +1407,7 @@ class SwissTransportConnectionCard extends HTMLElement {
           <div class="cell lines">${badges}</div>
           ${showArr ? `<div class="cell arr">${this._escape(arrStr)}</div>` : ""}
           ${anyArrPf ? `<div class="cell platform">${this._escape(c.arr_platform || "")}</div>` : ""}
-          ${showArr ? `<div class="cell dur">${this._escape(dur)}${xfer}</div>` : ""}
+          ${showArr ? `<div class="cell dur c-dur">${this._escape(dur)}${xfer}</div>` : ""}
           ${changesHtml}`;
       })
       .join("");
@@ -1411,9 +1424,23 @@ class SwissTransportConnectionCard extends HTMLElement {
         }
         .board {
           display: grid;
-          /* grid-template-columns is set inline: Ab · [Gleis] · in · Linie ·
-           * An · [Gleis] · Dauer — platform columns dropped when unavailable. */
+          /* The column layouts are set inline as --cols and --cols-s: Ab ·
+           * [Gleis] · in · Linie · An · [Gleis] · Dauer — platform columns
+           * dropped when unavailable. */
+          grid-template-columns: var(--cols);
           column-gap: 14px; align-items: center;
+        }
+        ha-card { container-type: inline-size; }
+        .h-short { display: none; }
+        /* A narrow card shortens the platform header, then drops the duration. */
+        @container (max-width: 440px) {
+          .board { column-gap: 8px; }
+          .h-long { display: none; }
+          .h-short { display: inline; }
+        }
+        @container (max-width: 400px) {
+          .board { grid-template-columns: var(--cols-s); }
+          .cell.c-dur { display: none; }
         }
         .cell {
           display: flex; align-items: center; min-height: 32px; gap: 4px;
@@ -1475,7 +1502,7 @@ class SwissTransportConnectionCard extends HTMLElement {
             ${this._config.show_type === false ? "" : `<div class="typelabel">${TYPE_CONNECTION[lang] || TYPE_CONNECTION.en}</div>`}
           </div>
           ${ttHtml}
-          ${rows ? `<div class="board" style="grid-template-columns:${cCols};">${header}${rows}</div>` : `<div class="empty">${NO_DEP_WORD[lang] || NO_DEP_WORD.en}</div>`}
+          ${rows ? `<div class="board" style="${cCols}">${header}${rows}</div>` : `<div class="empty">${NO_DEP_WORD[lang] || NO_DEP_WORD.en}</div>`}
           ${limitHint ? `<div class="limit-hint">${this._escape(limitHint)}</div>` : ""}
         </div>
       </ha-card>`;

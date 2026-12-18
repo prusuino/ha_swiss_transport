@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.21.0 — 2026-12-18
+
+- **The boards fit a narrow card.** On a phone or in a narrow dashboard column the destination was squeezed to a few letters. The cards now follow their own width: the departure boards (also the one for several stops) drop the occupancy column first and the countdown next, the connection card drops the duration, and the platform header is shortened ("Pl."). A card of normal width looks as before.
+- README: the card for several stops is among the highlights.
+
 ## 1.20.0 — 2026-12-18
 
 - **New card: several stops on one board**, contributed by @cnb2412 ([#9](https://github.com/prusuino/ha_swiss_transport/pull/9)) — thank you. `swiss-transport-multi-stop-card` merges the departure boards of two or more stops, for example a tram stop and a bus stop around the corner, into one list ordered by when the departures really leave (timetable plus delay). A coloured stripe at the left of each row names the stop, with a legend in the head; name and colour of each stop can be set in the visual editor. It follows timetable browsing like the other boards and shows the disruptions of all stops together. The other cards are unchanged.

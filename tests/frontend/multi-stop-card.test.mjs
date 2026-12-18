@@ -264,4 +264,25 @@ globalThis.fetch = async (url) => {
   assert.ok(html.includes('<div class="title">Tramstop</div>'));
 }
 
+// A narrow card: the board names three column layouts and the card picks one
+// by its own width. The occupancy goes first, then the countdown; the
+// destination keeps the flexible column in all three.
+{
+  const occupied = { "sensor.tram": { attributes: { station_name: "Tramstop", departures: [dep(2, "Occ", { occupancy: 2, platform: "3" })], departure_count: 1, limit: 8 } } };
+  for (const Card of [Station, Multi]) {
+    const card = new Card();
+    card.setConfig({ entity: "sensor.tram", entities: ["sensor.tram"], show_clock: false });
+    card.hass = { language: "de", states: states(occupied) };
+    html = card.shadowRoot.innerHTML;
+    const layout = (name) => html.match(new RegExp(`--${name}:([^;]+);`))[1].replace("minmax(0, 1fr)", "flex").split(" ");
+    assert.equal(layout("cols").length, 7, "symbol, time, countdown, destination, platform, occupancy, info");
+    assert.equal(layout("cols-m").length, 6, "without the occupancy");
+    assert.equal(layout("cols-s").length, 5, "without the countdown too");
+    for (const name of ["cols", "cols-m", "cols-s"]) assert.equal(layout(name).filter((c) => c === "flex").length, 1);
+    assert.ok(html.includes("container-type: inline-size") && html.includes("@container (max-width: 360px)"));
+    assert.ok(html.includes('class="cell occ c-occ"') && html.includes('class="cell cd c-in"'));
+    assert.ok(html.includes('<span class="h-long">Gleis</span><span class="h-short">Gl.</span>'));
+  }
+}
+
 console.log("multi-stop card: ok");

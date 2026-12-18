@@ -23,6 +23,7 @@ Both come with a bundled Lovelace card styled like a station departure board, pl
 ## Highlights
 
 - **A station display at home**: departure boards laid out like the ones at the station, with the real operator colours of bus and tram lines
+- **Several stops on one board**: a tram stop and the bus stop around the corner as one list, ordered by when the departures really leave
 - **Any stop in Switzerland**: train, tram, bus, ship and cableway, and saved connections from A to B, no account needed
 - **Delays, cancellations and occupancy**: on the board without an account; a cancelled train stays, struck through and marked
 - **Real-time token on top**: delays to the second, platform changes and disruption messages with a free token
