@@ -67,11 +67,18 @@ async def test_departures_for_a_stop_given_by_name(hass: HomeAssistant, actions:
         "operator": "SBB",
         "in_minutes": 4,
         "delay": 2,
-        "platform": "3",
+        "platform": "5",
         "platform_changed": True,
+        "cancelled": False,
     }
     assert second["in_minutes"] == 12
     assert second["line"] == "IC"
+
+
+async def test_a_cancelled_departure_is_marked(hass: HomeAssistant, actions: FakeApi) -> None:
+    actions.board = board([departure(4, cancelled=True), departure(12)])
+    response = await _call(hass, "get_departures", station="8507000")
+    assert [row["cancelled"] for row in response["departures"]] == [True, False]
 
 
 async def test_departures_for_a_stop_given_by_id(hass: HomeAssistant, actions: FakeApi) -> None:

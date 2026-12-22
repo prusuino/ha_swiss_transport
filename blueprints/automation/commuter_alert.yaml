@@ -100,13 +100,11 @@ max_exceeded: silent
 
 triggers:
   # Every refresh that changes the board or the route: the list of
-  # departures is an attribute, so this also fires while the state (the time
-  # of the next departure) stays the same.
+  # departures is an attribute, so this also has to fire while the state (the
+  # time of the next departure) stays the same. It only does without any
+  # to / from / not_to; an unavailable board has no trains and no message.
   - trigger: state
     entity_id: !input board_sensor
-    not_to:
-      - unknown
-      - unavailable
 
 variables:
   board_sensor: !input board_sensor
@@ -120,7 +118,9 @@ variables:
   station: "{{ attrs.station_name or (attrs.from_name ~ ' → ' ~ attrs.to_name if attrs.from_name is defined else board_sensor) }}"
   # One line per train whose situation changed with this refresh. A train is
   # told apart by its scheduled departure and its name; what it was like
-  # before is read from the state before the refresh.
+  # before is read from the state before the refresh. A train that was not
+  # watched yet at that time counts as new, so a delay it brings along when
+  # its time comes is told as well.
   message: >-
     {%- macro items(state) -%}
       {{- ((state.attributes.connections | default(none)) or (state.attributes.departures | default(none)) or []) | to_json if state is not none else '[]' -}}
@@ -137,6 +137,7 @@ variables:
     {%- endmacro -%}
     {%- set new = items(trigger.to_state) | from_json -%}
     {%- set old = items(trigger.from_state) | from_json -%}
+    {%- set old_time = trigger.from_state.last_updated.timestamp() if trigger.from_state is not none else 0 -%}
     {%- set least = minimum_delay | int -%}
     {%- set ns = namespace(lines=[]) -%}
     {%- for item in new -%}
@@ -147,7 +148,7 @@ variables:
         {%- set name = label(item) | trim -%}
         {%- set before = old | selectattr('departure_ts', 'eq', item.departure_ts) | list -%}
         {%- set was = namespace(found=none) -%}
-        {%- for other in before if label(other) | trim == name -%}{%- set was.found = other -%}{%- endfor -%}
+        {%- for other in before if label(other) | trim == name and (scheduled - old_time) / 60 <= (lead_minutes | int) -%}{%- set was.found = other -%}{%- endfor -%}
         {%- set flag = flags(item) | trim -%}
         {%- set flag_was = (flags(was.found) | trim) if was.found is not none else '' -%}
         {%- set delay = (item.delay or 0) | int -%}

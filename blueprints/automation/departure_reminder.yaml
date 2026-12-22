@@ -3,7 +3,7 @@ blueprint:
   description: >-
     Sends a notification to your phone a few minutes before the next
     departure of a stop or the next connection of a saved route: line,
-    destination, platform and delay. It reminds you of every departure that
+    destination, platform and delay, or that it is cancelled. It reminds you of every departure that
     comes into the window, so at a busy stop set the active hours to the time
     you actually leave.
 
@@ -90,7 +90,7 @@ variables:
   line: "{{ (item.line ~ ' to ' ~ item.to) if item is mapping and item.line is defined else ((item.products or []) | join(', ') if item is mapping else '') }}"
   time: "{{ states(board_sensor) | as_timestamp(0) | timestamp_custom('%H:%M') }}"
   message: >-
-    {{ time }} {{ line }}{% if platform %}, platform {{ platform }}{% endif %}{% if item is mapping and item.delay %}, +{{ item.delay }} min{% endif %}
+    {{ time }} {{ line }}{% if item is mapping and item.cancelled | default(false) %}: cancelled{% else %}{% if platform %}, platform {{ platform }}{% endif %}{% if item is mapping and item.delay %}, +{{ item.delay }} min{% endif %}{% endif %}
 
 conditions:
   - condition: time

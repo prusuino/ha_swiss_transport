@@ -130,7 +130,7 @@ async def test_reconfigure_moves_the_board_to_another_stop(hass: HomeAssistant, 
     assert len(hass.config_entries.async_entries(DOMAIN)) == 1
     assert entry.unique_id == "station_8507000"
     assert entry.data[CONF_STATION_NAME] == "Bern"
-    assert entry.options[CONF_LIMIT] == 8  # the options stay
+    assert CONF_LIMIT not in entry.options  # it would hide the 5 just entered
 
 
 def _board_with_token(hass: HomeAssistant, station_id: str = "8505000", token: str = "old-token") -> MockConfigEntry:

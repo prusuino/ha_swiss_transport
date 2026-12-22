@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.21.1 — 2026-12-22
+
+- **Fixed: the commuter blueprint missed most delays, cancellations and platform changes.** It only looked when the next departure changed. Import the blueprint again to get the change.
+- **Fixed: a board marked a platform change but showed the old platform.**
+- **Fixed: cancelled trains were announced as running.** The action `get_departures` returns `cancelled`, and the reminder blueprint says so (import it again).
+- **Fixed: a board moved to another stop could stay empty**, because the lines and directions of the old stop were kept. The number of departures and the transport types entered under *Reconfigure* now apply as well.
+- **Fixed: the cards showed "No departures" during an outage.** They now say that there is no data at the moment, and try a failed timetable request again.
+
 ## 1.21.0 — 2026-12-18
 
 - **The boards fit a narrow card.** On a phone or in a narrow dashboard column the destination was squeezed to a few letters. The cards now follow their own width: the departure boards (also the one for several stops) drop the occupancy column first and the countdown next, the connection card drops the duration, and the platform header is shortened ("Pl."). A card of normal width looks as before.

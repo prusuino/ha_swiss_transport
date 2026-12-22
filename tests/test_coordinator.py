@@ -32,7 +32,7 @@ def test_train_departure_uses_the_category_as_line():
     assert dep["to"] == "Zürich HB"
     assert dep["departure_ts"] == 1794207120
     assert dep["delay"] == 2
-    assert dep["platform"] == "7"
+    assert dep["platform"] == "9"  # where it really leaves from, not the timetable's 7
     assert dep["platform_changed"] is True
 
 

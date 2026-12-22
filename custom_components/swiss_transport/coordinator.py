@@ -158,6 +158,7 @@ def _parse_departure(entry: dict, line_label: str = DEFAULT_LINE_LABEL) -> dict 
     line = _line_label(category, number, line_label) or "?"
 
     delay = stop.get("delay")
+    platform, platform_changed = _platform(stop)
     dep = {
         "line": line,
         "category": category,
@@ -167,12 +168,9 @@ def _parse_departure(entry: dict, line_label: str = DEFAULT_LINE_LABEL) -> dict 
         "departure": stop.get("departure"),
         "departure_ts": int(ts),
         "delay": int(delay) if isinstance(delay, (int, float)) else None,
-        "platform": stop.get("platform"),
-        # Prognosis platform differs from the scheduled one on a track change.
-        "platform_changed": bool(
-            (stop.get("prognosis") or {}).get("platform")
-            and (stop.get("prognosis") or {}).get("platform") != stop.get("platform")
-        ),
+        # The platform it really leaves from, and whether the timetable says another.
+        "platform": platform,
+        "platform_changed": platform_changed,
         # The board is asked for with showCancelled=1: a journey that does not
         # run, or passes this stop without calling, stays on it and is marked.
         "cancelled": entry.get("cancelled") is True,
@@ -841,6 +839,12 @@ class SwissTransportCoordinator(DataUpdateCoordinator[dict]):
             return
         self.seen_directions.update(new)
         self._directions_store.async_delay_save(lambda: dict(self.seen_directions), SEEN_DIRECTIONS_SAVE_DELAY)
+
+    async def async_forget_directions(self) -> None:
+        """The board moves to another stop: what was seen at the old one goes."""
+        self.seen_directions = {}
+        self._known_directions = {}
+        await self._directions_store.async_remove()
 
     def _filter_directions(self, board: dict, wanted: set[str], limit: int) -> None:
         """Keep the departures of the wanted lines and directions, in place.

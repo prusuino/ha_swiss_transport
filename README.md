@@ -135,7 +135,7 @@ Two actions answer ad-hoc questions for stops and routes you have **not** config
 
 | Action | Fields | Returns |
 |---|---|---|
-| `swiss_transport.get_departures` | `station` (name or station id), `limit` (1–40, default 10), `transportations` (optional list: `train`, `tram`, `bus`, `ship`, `cableway`) | `station_id`, `station_name`, `departures` — each with `line`, `category`, `number`, `to`, `operator`, `departure` (ISO time), `in_minutes`, `delay`, `platform`, `platform_changed` |
+| `swiss_transport.get_departures` | `station` (name or station id), `limit` (1–40, default 10), `transportations` (optional list: `train`, `tram`, `bus`, `ship`, `cableway`) | `station_id`, `station_name`, `departures` — each with `line`, `category`, `number`, `to`, `operator`, `departure` (ISO time), `in_minutes`, `delay`, `platform`, `platform_changed`, `cancelled` |
 | `swiss_transport.get_connections` | `from`, `to` (names or station ids), `limit` (1–12, default 6) | `from_name`, `to_name`, `connections` — each with `departure`, `in_minutes`, `arrival`, `duration_min`, `transfers`, `delay`, `dep_platform`, `arr_platform`, `products`, `legs`, `changes` |
 
 A stop given by name goes through the timetable's station search and the first match is used — the response tells you which stop that was. Station ids are the numeric ids the timetable API uses (the config flow shows them). An unknown stop or an unreachable service raises a readable error.
@@ -165,7 +165,7 @@ Every lookup is a request to the free API, which throttles a client that asks to
 
 ### Blueprint: remind me before the next departure
 
-The repository ships a blueprint that sends a notification to your phone a few minutes before the next departure of a stop or the next connection of a saved route: line, destination, platform and delay. Import it once, then create an automation from it and pick the sensor, the lead time and your phone:
+The repository ships a blueprint that sends a notification to your phone a few minutes before the next departure of a stop or the next connection of a saved route: line, destination, platform and delay, or that it is cancelled. Import it once, then create an automation from it and pick the sensor, the lead time and your phone:
 
 [![Import blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fprusuino%2Fha_swiss_transport%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fdeparture_reminder.yaml)
 
@@ -393,7 +393,7 @@ The integration is listed in the Marketplace default catalog (formerly the HACS 
    - **Connection (from → to)** — type both station names, pick the exact stops, set how many connections to show. Great for a daily commute (add the reverse direction as a second connection for the way back).
 3. Done — add the integration again for another station or route.
 
-**Changing an entry later.** Open the entry's menu (⋮) under **Settings → Devices & Services** and choose **Reconfigure**: a departure board runs the stop search again, a connection the origin and destination search. The entry keeps its id and its options; the board or connection entity is recreated when the stop or route changes.
+**Changing an entry later.** Open the entry's menu (⋮) under **Settings → Devices & Services** and choose **Reconfigure**: a departure board runs the stop search again, a connection the origin and destination search. The entry keeps its id and its options; at another stop the chosen lines and directions are dropped, because they belong to the old one. The board or connection entity is recreated when the stop or route changes.
 
 ## Removal
 

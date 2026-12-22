@@ -56,7 +56,7 @@ async def test_board_sensor_shows_the_next_departure_and_the_whole_board(hass: H
         "departure": "2026-11-09T07:04:00+0100",
         "departure_ts": ts(4),
         "delay": 2,
-        "platform": "3",
+        "platform": "5",
         "platform_changed": True,
         "cancelled": False,
     }

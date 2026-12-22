@@ -62,6 +62,7 @@ from .coordinator import (
     async_search_stations,
     async_validate_ojp_token,
     direction_order,
+    directions_store,
 )
 from .localization import t, transport_type_label
 
@@ -259,9 +260,9 @@ class SwissTransportConfigFlow(ConfigFlow, domain=DOMAIN):
 
     def _default(self, key: str, fallback: Any) -> Any:
         """A form default: the entry's current value while reconfiguring."""
-        if self._entry is not None and key in self._entry.data:
-            return self._entry.data[key]
-        return fallback
+        if self._entry is None:
+            return fallback
+        return self._entry.options.get(key, self._entry.data.get(key, fallback))
 
     def _abort_if_taken(self) -> None:
         """Like _abort_if_unique_id_configured, except that the entry being
@@ -269,7 +270,7 @@ class SwissTransportConfigFlow(ConfigFlow, domain=DOMAIN):
         if self._entry is None or self.unique_id != self._entry.unique_id:
             self._abort_if_unique_id_configured()
 
-    def _finish(self, *, title: str, data: dict[str, Any], options: dict[str, Any] | None = None):
+    async def _finish(self, *, title: str, data: dict[str, Any], options: dict[str, Any] | None = None):
         """Create the entry, or update the one being reconfigured in place."""
         if self._entry is None:
             if options is not None:
@@ -284,6 +285,13 @@ class SwissTransportConfigFlow(ConfigFlow, domain=DOMAIN):
             registry = er.async_get(self.hass)
             for reg_entry in list(er.async_entries_for_config_entry(registry, entry.entry_id)):
                 registry.async_remove(reg_entry.entity_id)
+        if data.get(CONF_STATION_ID) != entry.data.get(CONF_STATION_ID):
+            # The lines and directions seen belong to the old stop.
+            coordinator = getattr(entry, "runtime_data", None)
+            if hasattr(coordinator, "async_forget_directions"):
+                await coordinator.async_forget_directions()
+            else:
+                await directions_store(self.hass, entry.entry_id).async_remove()
         # Update, then let the entry's update listener reload it (Home
         # Assistant asks integrations with a listener to do it that way).
         # Where the listener only refreshes, the reload is scheduled here.
@@ -292,15 +300,23 @@ class SwissTransportConfigFlow(ConfigFlow, domain=DOMAIN):
             unique_id=self.unique_id,
             title=title,
             data=data,
-            options=self._reconfigured_options(entry, options),
+            options=self._reconfigured_options(entry, data),
         )
         if not _LISTENER_RELOADS:
             self.hass.config_entries.async_schedule_reload(entry.entry_id)
         return self.async_abort(reason="reconfigure_successful")
 
-    def _reconfigured_options(self, entry, options: dict[str, Any] | None) -> dict[str, Any]:
-        """The options to keep on a reconfigure: the user's current ones."""
-        return dict(entry.options)
+    def _reconfigured_options(self, entry, data: dict[str, Any]) -> dict[str, Any]:
+        """The options to keep on a reconfigure: the user's current ones,
+        except what the form just asked for (options win over the data, so an
+        old limit would hide the new one) and, at another stop, the lines and
+        directions of the old one."""
+        options = dict(entry.options)
+        options.pop(CONF_LIMIT, None)
+        options.pop(CONF_TRANSPORTATIONS, None)
+        if data.get(CONF_STATION_ID) != entry.data.get(CONF_STATION_ID):
+            options.pop(CONF_DIRECTIONS, None)
+        return options
 
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> FlowResult:
         if user_input is not None:
@@ -365,7 +381,7 @@ class SwissTransportConfigFlow(ConfigFlow, domain=DOMAIN):
                 }
                 if token:
                     data[CONF_OJP_TOKEN] = token
-                return self._finish(
+                return await self._finish(
                     title=t("device_name", self.hass, station=station["name"]),
                     data=data,
                 )
@@ -379,8 +395,8 @@ class SwissTransportConfigFlow(ConfigFlow, domain=DOMAIN):
                 vol.Required(CONF_STATION_ID): SelectSelector(
                     SelectSelectorConfig(options=options, mode=SelectSelectorMode.DROPDOWN, sort=False)
                 ),
-                vol.Optional(CONF_LIMIT, default=DEFAULT_LIMIT): _limit_selector(),
-                vol.Optional(CONF_TRANSPORTATIONS, default=[]): _transport_selector(self.hass),
+                vol.Optional(CONF_LIMIT, default=int(self._default(CONF_LIMIT, DEFAULT_LIMIT))): _limit_selector(),
+                vol.Optional(CONF_TRANSPORTATIONS, default=list(self._default(CONF_TRANSPORTATIONS, None) or [])): _transport_selector(self.hass),
                 # Pre-filled with the token already configured elsewhere so a
                 # new station inherits it without re-entering.
                 vol.Optional(CONF_OJP_TOKEN, default=_effective_token(self.hass)): _token_selector(),
@@ -426,7 +442,7 @@ class SwissTransportConfigFlow(ConfigFlow, domain=DOMAIN):
             await self.async_set_unique_id(f"connection_{frm['id']}_{to['id']}")
             self._abort_if_taken()
 
-            return self._finish(
+            return await self._finish(
                 title=t("connection_device_name", self.hass, frm=frm["name"], to=to["name"]),
                 data={
                     CONF_ENTRY_TYPE: ENTRY_TYPE_CONNECTION,
@@ -454,7 +470,7 @@ class SwissTransportConfigFlow(ConfigFlow, domain=DOMAIN):
                 vol.Required(CONF_TO_ID): SelectSelector(
                     SelectSelectorConfig(options=to_options, mode=SelectSelectorMode.DROPDOWN, sort=False)
                 ),
-                vol.Optional(CONF_LIMIT, default=DEFAULT_CONNECTION_LIMIT): NumberSelector(
+                vol.Optional(CONF_LIMIT, default=int(self._default(CONF_LIMIT, DEFAULT_CONNECTION_LIMIT))): NumberSelector(
                     NumberSelectorConfig(min=1, max=MAX_CONNECTION_LIMIT, step=1, mode=NumberSelectorMode.BOX)
                 ),
             }

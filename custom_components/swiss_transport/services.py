@@ -119,6 +119,7 @@ async def _get_departures(call: ServiceCall) -> ServiceResponse:
                 "delay": dep["delay"],
                 "platform": dep["platform"],
                 "platform_changed": dep["platform_changed"],
+                "cancelled": dep["cancelled"],
             }
         )
     return {

@@ -4,13 +4,19 @@ commuter blueprint, whose text is rendered from states before and after a
 refresh."""
 from __future__ import annotations
 
+from datetime import timedelta
 from pathlib import Path
+from unittest.mock import patch
 
 import yaml
+from homeassistant.components import automation
+from homeassistant.components.blueprint import models
 from homeassistant.core import HomeAssistant, State
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.template import Template
 from homeassistant.setup import async_setup_component
-from pytest_homeassistant_custom_component.common import async_mock_service
+from homeassistant.util import yaml as yaml_util
+from pytest_homeassistant_custom_component.common import MockConfigEntry, async_mock_service
 
 from .common import (
     BOARD_ENTITY,
@@ -286,6 +292,83 @@ async def test_blueprint_says_when_it_runs_as_planned_again(hass: HomeAssistant,
     assert _message(hass, late, fine, all_clear=False) == ""
     # The train has left the list: nothing to say about it.
     assert _message(hass, late, _route(_con(36))) == ""
+
+
+async def test_blueprint_tells_a_delay_the_train_brings_along(hass: HomeAssistant, freezer) -> None:
+    """Late already before the train was watched: told when its time comes."""
+    await hass.config.async_set_time_zone("Europe/Zurich")
+    freezer.move_to(NOW - timedelta(minutes=3))
+    before = _route(_con(6, delay=8))
+    freezer.move_to(NOW)
+    now = _route(_con(6, delay=8))
+    assert _message(hass, before, now, lead_minutes=8) == "07:06 IC 6: +8 min"
+    assert _message(hass, before, now, lead_minutes=10) == ""  # watched then as well, so told then
+    # and it is no "as planned again" for a delay that was never told
+    assert _message(hass, before, _route(_con(6)), lead_minutes=8) == ""
+
+
+async def _run_blueprint(hass: HomeAssistant, name: str, **inputs) -> list:
+    """A shipped blueprint as a real automation; the notifications it sends."""
+    phone_entry = MockConfigEntry(domain="mobile_app")
+    phone_entry.add_to_hass(hass)
+    phone = dr.async_get(hass).async_get_or_create(
+        config_entry_id=phone_entry.entry_id, identifiers={("mobile_app", "x")}, name="Phone"
+    )
+    sent = async_mock_service(hass, "notify", "mobile_app_phone")
+    path = BLUEPRINT.parent / name
+    blueprint = models.Blueprint(
+        yaml_util.load_yaml(str(path)),
+        expected_domain="automation",
+        path=name,
+        schema=automation.config.AUTOMATION_BLUEPRINT_SCHEMA,
+    )
+    assert blueprint.validate() is None
+    with patch.object(models.DomainBlueprints, "_load_blueprint", return_value=blueprint):
+        assert await async_setup_component(hass, "automation", {"automation": {
+            "alias": "Tell me",
+            "use_blueprint": {"path": name, "input": {"board_sensor": BOARD_ENTITY, "notify_device": phone.id, **inputs}},
+        }})
+        await hass.async_block_till_done()
+    assert hass.states.get("automation.tell_me").state == "on"
+    return sent
+
+
+async def test_commuter_blueprint_hears_of_a_delay_of_the_next_train(hass: HomeAssistant, api: FakeApi, freezer) -> None:
+    """The next departure, and with it the state of the sensor, stays the same."""
+    await hass.config.async_set_time_zone("Europe/Zurich")
+    api.board = board([departure(26, "IC", "6", "Brig"), departure(56)])
+    await setup(hass, add_board(hass))
+    sent = await _run_blueprint(hass, "commuter_alert.yaml")
+    state = hass.states.get(BOARD_ENTITY).state
+
+    api.board = board([departure(26, "IC", "6", "Brig", delay=8), departure(56)])
+    await poll(hass, freezer)
+    assert hass.states.get(BOARD_ENTITY).state == state
+    assert [call.data["message"] for call in sent] == ["07:26 IC → Brig: +8 min"]
+    await poll(hass, freezer)
+    assert len(sent) == 1  # told once
+
+    api.fail["board"] = 500
+    await poll(hass, freezer)
+    assert hass.states.get(BOARD_ENTITY).state == "unavailable" and len(sent) == 1
+
+    api.fail.clear()
+    api.board = board([departure(26, "IC", "6", "Brig", new_platform="9"), departure(56)])
+    await poll(hass, freezer)
+    assert sent[-1].data["message"] == "07:26 IC → Brig: platform 9"
+
+
+async def test_reminder_blueprint_says_that_the_train_is_cancelled(hass: HomeAssistant, api: FakeApi, freezer) -> None:
+    await hass.config.async_set_time_zone("Europe/Zurich")
+    api.board = board([departure(2), departure(8, "S", "9", "Thun", cancelled=True), departure(14, "S", "9", "Thun", delay=2)])
+    await setup(hass, add_board(hass))
+    sent = await _run_blueprint(hass, "departure_reminder.yaml", minutes_before=15)
+    api.board = board([departure(8, "S", "9", "Thun", cancelled=True), departure(14, "S", "9", "Thun", delay=2)])
+    await poll(hass, freezer)
+    assert [call.data["message"] for call in sent] == ["07:08 S to Thun: cancelled"]
+    api.board = board([departure(14, "S", "9", "Thun", delay=2)])
+    await poll(hass, freezer)
+    assert sent[-1].data["message"] == "07:14 S to Thun, platform 7, +2 min"
 
 
 async def test_blueprint_watches_only_my_trains(hass: HomeAssistant, freezer) -> None:

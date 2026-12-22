@@ -40,6 +40,13 @@ const NO_DEP_WORD = {
 const TYPE_DEPARTURES = { de: "Abfahrten", en: "Departures", fr: "Départs", it: "Partenze" };
 const TYPE_ARRIVALS = { de: "Ankünfte", en: "Arrivals", fr: "Arrivées", it: "Arrivi" };
 const NO_ARR_WORD = { de: "Keine Ankünfte", en: "No arrivals", fr: "Aucune arrivée", it: "Nessun arrivo" };
+// Shown instead when the sensor is unavailable or the timetable request failed.
+const NO_DATA_WORD = {
+  de: "Zurzeit keine Daten",
+  en: "No data at the moment",
+  fr: "Aucune donnée pour le moment",
+  it: "Al momento nessun dato",
+};
 const TYPE_CONNECTION = { de: "Verbindung", en: "Connection", fr: "Liaison", it: "Collegamento" };
 
 const LOCALE = { de: "de-CH", en: "en-GB", fr: "fr-CH", it: "it-CH" };
@@ -342,7 +349,7 @@ function parseBoardEntry(entry, labelMode) {
   const category = (entry.category || "").trim();
   const number = (entry.number || "").trim();
   const line = lineLabel(category, number, labelMode) || "?";
-  const newPlatform = (stop.prognosis || {}).platform;
+  const [platform, platformChanged] = effectivePlatform(stop);
   const dep = {
     line,
     category,
@@ -352,8 +359,8 @@ function parseBoardEntry(entry, labelMode) {
     departure: stop.departure,
     departure_ts: parseInt(ts, 10),
     delay: typeof stop.delay === "number" ? stop.delay : null,
-    platform: stop.platform,
-    platform_changed: !!newPlatform && newPlatform !== stop.platform,
+    platform,
+    platform_changed: platformChanged,
     cancelled: entry.cancelled === true,
   };
   const occupancy = capacityLevel(entry);
@@ -438,13 +445,43 @@ function parseConnectionEntry(con, labelMode) {
   };
 }
 
+/* The body of an answer. A refused request (HTTP 429 when asked too often)
+ * can carry a body as well, which would read as an empty timetable. */
+async function readAnswer(resp) {
+  if (resp.ok) return resp.json();
+  const err = new Error(`HTTP ${resp.status}`);
+  err.status = resp.status;
+  throw err;
+}
+
+/* Whether a card has to ask for the timetable of `sig` now: it has not yet,
+ * or the last request failed and its waiting time is over. */
+function claimFetch(card, sig) {
+  if (sig === card._sig && !(Date.now() >= card._retryAt)) return false;
+  card._sig = sig;
+  card._retryAt = Infinity;
+  return true;
+}
+
+/* When a failed request may be repeated: after a minute, or, when the
+ * service throttles, after half an hour like the integration itself. */
+function retryTime(err) {
+  return Date.now() + (err && err.status === 429 ? 1800000 : 60000);
+}
+
+/* A sensor without data: missing or unavailable. "unknown" is a board that
+ * was read and holds no departure. */
+function isDown(st) {
+  return !st || st.state === "unavailable";
+}
+
 async function fetchBoard(stationId, limit, datetime, arrival, labelMode) {
   // showCancelled keeps cancelled journeys on the board, marked as such.
   const p = new URLSearchParams({ id: stationId, limit: String(limit), showCancelled: "1" });
   if (datetime) p.set("datetime", datetime);
   if (arrival) p.set("type", "arrival");
   const resp = await fetch(`${API_BASE}/stationboard?${p.toString()}`);
-  const data = await resp.json();
+  const data = await readAnswer(resp);
   return (data.stationboard || [])
     .map((e) => parseBoardEntry(e, labelMode))
     .filter((x) => x)
@@ -457,7 +494,7 @@ async function fetchConnections(fromId, toId, limit, date, time, isArrival, labe
   if (time) p.set("time", time);
   if (isArrival) p.set("isArrivalTime", "1");
   const resp = await fetch(`${API_BASE}/connections?${p.toString()}`);
-  const data = await resp.json();
+  const data = await readAnswer(resp);
   return (data.connections || [])
     .map((con) => parseConnectionEntry(con, labelMode))
     .filter((x) => x)
@@ -562,18 +599,20 @@ class SwissTransportCard extends HTMLElement {
     const arrival = mode === "arrive";
     const labelMode = st.attributes.line_label;
     const sig = `${stationId}|${sel.datetime}|${arrival}|${this._maxRows()}|${labelMode}`;
-    if (sig === this._sig) return;
-    this._sig = sig;
+    if (!claimFetch(this, sig)) return;
     fetchBoard(stationId, this._maxRows(), sel.datetime, arrival, labelMode)
       .then((list) => {
         if (this._sig === sig) {
           this._fetched = list;
+          this._failed = false;
           this._render();
         }
       })
-      .catch(() => {
+      .catch((err) => {
         if (this._sig === sig) {
           this._fetched = [];
+          this._failed = true;
+          this._retryAt = retryTime(err);
           this._render();
         }
       });
@@ -626,6 +665,15 @@ class SwissTransportCard extends HTMLElement {
     const st = this._hass && this._hass.states[this._config.entity];
     const deps = st && st.attributes && st.attributes.departures;
     return Array.isArray(deps) ? deps : [];
+  }
+
+  /* Whether an empty board means that nothing is known, not that nothing leaves. */
+  _noData(ttMode) {
+    return ttMode && Array.isArray(this._fetched) ? !!this._failed : this._sensorDown();
+  }
+
+  _sensorDown() {
+    return isDown(this._hass.states[this._config.entity]);
   }
 
   /* Title and address line of the card head. */
@@ -798,7 +846,7 @@ class SwissTransportCard extends HTMLElement {
     const ttHtml = ttMode ? timetableBanner(selTime, this._mode(), lang, (s) => this._escape(s)) : "";
     const limitHint = this._limitHint(ttMode, lang);
     const typeLabel = arrivalView ? TYPE_ARRIVALS : TYPE_DEPARTURES;
-    const emptyWord = arrivalView ? NO_ARR_WORD : NO_DEP_WORD;
+    const emptyWord = this._noData(ttMode) ? NO_DATA_WORD : arrivalView ? NO_ARR_WORD : NO_DEP_WORD;
 
     const alerts = this._alertsList(ttMode);
     // How many disruption messages to show; 0 (or negative) means all.
@@ -1185,18 +1233,20 @@ class SwissTransportConnectionCard extends HTMLElement {
     if (!a.from_id || !a.to_id) return;
     const isArrival = mode === "arrive";
     const sig = `${a.from_id}|${a.to_id}|${sel.datetime}|${isArrival}|${this._maxRows()}|${a.line_label}`;
-    if (sig === this._sig) return;
-    this._sig = sig;
+    if (!claimFetch(this, sig)) return;
     fetchConnections(a.from_id, a.to_id, this._maxRows(), sel.date, sel.time, isArrival, a.line_label)
       .then((list) => {
         if (this._sig === sig) {
           this._fetched = list;
+          this._failed = false;
           this._render();
         }
       })
-      .catch(() => {
+      .catch((err) => {
         if (this._sig === sig) {
           this._fetched = [];
+          this._failed = true;
+          this._retryAt = retryTime(err);
           this._render();
         }
       });
@@ -1283,6 +1333,9 @@ class SwissTransportConnectionCard extends HTMLElement {
     // Live-only: in timetable mode the card fetches its own data, so the
     // sensor's fetch count does not cap the board there.
     const limitHint = ttMode ? "" : limitHintText(this._hass, this._config, "connection_count", lang);
+    // An empty board while nothing is known is not "no departures".
+    const noData = ttMode && Array.isArray(this._fetched) ? !!this._failed : isDown(st);
+    const emptyWord = noData ? NO_DATA_WORD : NO_DEP_WORD;
     // stale_threshold (seconds): the first connection of the sensor left longer
     // ago than that, so several polls were missed. Live view only; off by default.
     const staleSec = Number(this._config.stale_threshold);
@@ -1502,7 +1555,7 @@ class SwissTransportConnectionCard extends HTMLElement {
             ${this._config.show_type === false ? "" : `<div class="typelabel">${TYPE_CONNECTION[lang] || TYPE_CONNECTION.en}</div>`}
           </div>
           ${ttHtml}
-          ${rows ? `<div class="board" style="${cCols}">${header}${rows}</div>` : `<div class="empty">${NO_DEP_WORD[lang] || NO_DEP_WORD.en}</div>`}
+          ${rows ? `<div class="board" style="${cCols}">${header}${rows}</div>` : `<div class="empty">${emptyWord[lang] || emptyWord.en}</div>`}
           ${limitHint ? `<div class="limit-hint">${this._escape(limitHint)}</div>` : ""}
         </div>
       </ha-card>`;
@@ -1832,6 +1885,11 @@ class SwissTransportMultiStopCard extends SwissTransportCard {
     return s.name || a.station_name || a.friendly_name || s.entity;
   }
 
+  // One stop without data is enough: whether something leaves there is unknown.
+  _sensorDown() {
+    return this._stopCfg.some((s) => isDown(this._hass.states[s.entity]));
+  }
+
   _tag(list, s) {
     const station = (s.st && s.st.attributes && s.st.attributes.station_name) || "";
     return list.map((d) => ({ ...d, _stop: s.idx, _station: station }));
@@ -1849,7 +1907,8 @@ class SwissTransportMultiStopCard extends SwissTransportCard {
   }
 
   // Timetable mode: fetch the board of every stop for the selected moment.
-  // A stop whose request fails shows nothing; the others stay on the board.
+  // A stop whose request fails shows nothing until the next try; the others
+  // stay on the board.
   _maybeFetch() {
     const mode = this._mode();
     const sel = this._selTime();
@@ -1864,17 +1923,23 @@ class SwissTransportMultiStopCard extends SwissTransportCard {
     const limit = this._maxRows();
     const ids = stops.map((s) => `${s.idx}:${s.st.attributes.station_id}:${s.st.attributes.line_label}`).join(",");
     const sig = `${ids}|${sel.datetime}|${arrival}|${limit}`;
-    if (sig === this._sig) return;
-    this._sig = sig;
+    if (!claimFetch(this, sig)) return;
+    let failure = null;
     Promise.all(
       stops.map((s) =>
         fetchBoard(s.st.attributes.station_id, limit, sel.datetime, arrival, s.st.attributes.line_label)
           .then((list) => this._tag(list, s))
-          .catch(() => [])
+          .catch((err) => {
+            // the longest waiting time of the failed requests counts
+            failure = Math.max(failure || 0, retryTime(err));
+            return [];
+          })
       )
     ).then((lists) => {
       if (this._sig === sig) {
         this._fetched = mergeBoards(lists, lists.map(() => limit));
+        this._failed = failure !== null;
+        if (failure !== null) this._retryAt = failure;
         this._render();
       }
     });

@@ -178,11 +178,12 @@ async def test_pick_without_search_results_starts_over(hass: HomeAssistant) -> N
 async def test_reconfigured_connection_shows_the_new_route_under_its_entity_id(hass: HomeAssistant, api: FakeApi) -> None:
     api.stations["zürich"] = [ZURICH]
     api.connections = connections(named=False)
-    entry = await setup(hass, add_connection(hass, options={CONF_LIMIT: 4}))
+    entry = await setup(hass, add_connection(hass, options={CONF_LIMIT: 4, "line_label": "full"}))
 
     result = await _reconfigure(hass, entry)
     assert result["step_id"] == "connection"
     result = await hass.config_entries.flow.async_configure(result["flow_id"], {"from_query": "Bern", "to_query": "Zürich"})
+    assert _defaults(result)[CONF_LIMIT] == 4  # the number in use is offered
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"], {CONF_FROM_ID: "from:8507000", CONF_TO_ID: "to:8503000", CONF_LIMIT: 6}
     )
@@ -193,7 +194,8 @@ async def test_reconfigured_connection_shows_the_new_route_under_its_entity_id(h
     assert entry.unique_id == "connection_8507000_8503000"
     assert entry.title == "Bern → Zürich HB"
     assert (entry.data[CONF_FROM_NAME], entry.data[CONF_TO_NAME]) == ("Bern", "Zürich HB")
-    assert entry.options == {CONF_LIMIT: 4}
+    assert entry.options == {"line_label": "full"}  # an old limit would hide the new one
+    assert hass.states.get(ROUTE_ENTITY).attributes["limit"] == 6
     assert entry.state is ConfigEntryState.LOADED
     assert api.requests(CONNECTIONS_URL)[-1][1].query["to"] == "8503000"
     # The unique id belongs to the entry, so the registry hands the entity
@@ -223,6 +225,39 @@ async def test_reconfigured_board_keeps_its_entity_when_the_station_stays(hass: 
     assert entry.data["transportations"] == ["train"]
     assert registry.async_get(BOARD_ENTITY).id == before
     assert hass.states.get(BOARD_ENTITY).attributes["limit"] == 12
+
+
+async def test_board_moved_to_another_stop_drops_what_belonged_to_the_old_one(hass: HomeAssistant, api: FakeApi) -> None:
+    options = {CONF_LIMIT: 12, "transportations": ["tram"], "directions": ["6|H"], "line_label": "full"}
+    entry = await setup(hass, add_board(hass, options=options, **{CONF_OJP_TOKEN: "token"}))
+    entry.runtime_data.remember_directions({"6|H": "6 → Guisanplatz"})
+
+    result = await _reconfigure(hass, entry)
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"query": "Thun"})
+    defaults = _defaults(result)
+    assert (defaults[CONF_LIMIT], defaults["transportations"]) == (12, ["tram"])
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_STATION_ID: "8507100", CONF_LIMIT: 5, "transportations": [], CONF_OJP_TOKEN: "token"}
+    )
+    assert result["reason"] == "reconfigure_successful"
+    await hass.async_block_till_done()
+    assert entry.options == {"line_label": "full"}
+    assert entry.runtime_data.seen_directions == {}
+    attrs = hass.states.get(BOARD_ENTITY).attributes
+    assert attrs["limit"] == 5 and attrs["direction_filter"] == []
+    assert len(attrs["departures"]) == 2  # nothing filtered away
+
+
+async def test_same_stop_keeps_its_directions(hass: HomeAssistant, api: FakeApi) -> None:
+    entry = add_board(hass, options={"directions": ["6|H"]})  # not set up
+    result = await _reconfigure(hass, entry)
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"query": "Bern"})
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_STATION_ID: "8507000", CONF_LIMIT: 5, "transportations": [], CONF_OJP_TOKEN: ""}
+    )
+    assert result["reason"] == "reconfigure_successful"
+    await hass.async_block_till_done()
+    assert entry.options == {"directions": ["6|H"]}
 
 
 async def test_board_cannot_be_moved_onto_a_station_that_has_one(hass: HomeAssistant, api: FakeApi) -> None:

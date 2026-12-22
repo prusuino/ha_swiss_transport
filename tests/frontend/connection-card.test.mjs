@@ -192,6 +192,7 @@ const api = (cat, num, station, min) => ({
   sections: [{ journey: { category: cat, number: num }, departure: { station: { name: station }, platform: "1" }, arrival: { station: { name: "Bern" }, platform: "7" } }],
 });
 globalThis.fetch = async () => ({
+  ok: true,
   json: async () => ({ connections: [api("S", "9", "Aarau", -30), api("S", "9", "Aarau", 3), api("B", "21", "Buchs, Post", 5)] }),
 });
 {
@@ -244,5 +245,83 @@ assert.ok(html.includes('class="cell dep cancelled"') && html.includes('<span cl
 assert.ok(!html.includes('class="delay"'), "a cancelled train shows no delay");
 html = render({}, [{ ...conn(3), changes: [{ station: "Thun", arr_platform: "2", dep_platform: "5", dep_platform_changed: true }] }]);
 assert.ok(html.includes('<span class="chg">5</span>'), "a changed onward platform is highlighted");
+
+// An outage is not "no departures": an unavailable sensor and a refused or
+// failed timetable request say so, and the request is repeated later.
+{
+  const Station = defined["swiss-transport-card"];
+  const NO_DATA = "Zurzeit keine Daten";
+  const NO_DEP = "Keine Abfahrten";
+  for (const [Board, attrs] of [[Card, { connections: [], from_id: "1", to_id: "2" }], [Station, { departures: [], station_id: "1" }]]) {
+    const live = (sensor) => {
+      const card = new Board();
+      card.setConfig({ entity: "sensor.c", show_clock: false });
+      card.hass = { language: "de", states: { "sensor.c": sensor } };
+      return card.shadowRoot.innerHTML;
+    };
+    assert.ok(live({ state: "unavailable", attributes: {} }).includes(NO_DATA), "unavailable");
+    html = live({ state: "unknown", attributes: attrs });
+    assert.ok(html.includes(NO_DEP) && !html.includes(NO_DATA), "a board without departures");
+
+    let requests = 0;
+    let answer;
+    globalThis.fetch = async () => {
+      requests += 1;
+      return answer();
+    };
+    const tick = async (card, hass) => {
+      card.hass = hass;
+      await new Promise((r) => setTimeout(r, 0));
+      return card.shadowRoot.innerHTML;
+    };
+    const hass = {
+      language: "de",
+      states: {
+        "sensor.c": { state: "unknown", attributes: attrs },
+        "datetime.t": { state: new Date(NOW).toISOString() },
+        "select.m": { state: "depart" },
+      },
+    };
+    const realNow = Date.now;
+    for (const [failure, wait] of [
+      [() => ({ ok: false, status: 429, json: async () => ({ errors: [] }) }), 1800000],
+      [() => { throw new Error("down"); }, 60000],
+    ]) {
+      requests = 0;
+      answer = failure;
+      const card = new Board();
+      card.setConfig({ entity: "sensor.c", show_clock: false, datetime_entity: "datetime.t", mode_entity: "select.m" });
+      assert.ok((await tick(card, hass)).includes(NO_DATA), "a failed request");
+      await tick(card, hass);
+      assert.equal(requests, 1, "not asked again with every state change");
+      answer = () => ({ ok: true, json: async () => ({ connections: [], stationboard: [] }) });
+      Date.now = () => realNow() + wait - 5000;
+      await tick(card, hass);
+      assert.equal(requests, 1, "nor before the waiting time is over");
+      Date.now = () => realNow() + wait + 1000;
+      html = await tick(card, hass);
+      assert.equal(requests, 2);
+      assert.ok(html.includes(NO_DEP) && !html.includes(NO_DATA), "read again: really no departures");
+      await tick(card, hass);
+      assert.equal(requests, 2, "a good answer is kept");
+      Date.now = realNow;
+    }
+  }
+}
+
+// Timetable mode shows the platform the train really leaves from.
+{
+  const Station = defined["swiss-transport-card"];
+  const ts = Math.floor((NOW + 180000) / 1000);
+  globalThis.fetch = async () => ({
+    ok: true,
+    json: async () => ({ stationboard: [{ category: "IC", number: "8", to: "Bern", stop: { departure: new Date(NOW).toISOString(), departureTimestamp: ts, platform: "7", prognosis: { platform: "9" } } }] }),
+  });
+  const card = new Station();
+  card.setConfig({ entity: "sensor.c", show_clock: false, datetime_entity: "datetime.t", mode_entity: "select.m" });
+  card.hass = { language: "de", states: { "sensor.c": { state: "unknown", attributes: { departures: [], station_id: "1" } }, "datetime.t": { state: new Date(NOW).toISOString() }, "select.m": { state: "depart" } } };
+  await new Promise((r) => setTimeout(r, 0));
+  assert.ok(card.shadowRoot.innerHTML.includes('<div class="cell platform chg">9</div>'), "platform 9, not the planned 7");
+}
 
 console.log("connection-card options: ok");

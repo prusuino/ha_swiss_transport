@@ -128,6 +128,14 @@ assert.ok(stripes(html).includes("#00897b"), "the third entry keeps the third co
 html = render({ entities: ["sensor.gone", "sensor.bus"], rows: 2 }).shadowRoot.innerHTML;
 assert.deepEqual(order(html), ["Bus-A", "Bus-B"]);
 
+// An unavailable stop and one without departures: nothing is known.
+{
+  const empty = { attributes: { station_name: "Tramstop", departures: [] }, state: "unknown" };
+  const down = { attributes: {}, state: "unavailable" };
+  assert.ok(render({}, { "sensor.tram": empty, "sensor.bus": down }).shadowRoot.innerHTML.includes("Zurzeit keine Daten"));
+  assert.ok(render({}, { "sensor.tram": empty, "sensor.bus": empty }).shadowRoot.innerHTML.includes("Keine Abfahrten"));
+}
+
 // No entities: a config error.
 assert.throws(() => new Multi().setConfig({ entities: [] }), /entities/);
 assert.throws(() => new Multi().setConfig({}), /entities/);
@@ -191,7 +199,7 @@ globalThis.fetch = async (url) => {
   asked.push(id);
   if (id === "bad") throw new Error("down");
   const board = id === "1" ? [api(10, "TT-Tram-1", "T", "6"), api(30, "TT-Tram-2", "T", "6")] : [api(20, "TT-Bus", "B", "31")];
-  return { json: async () => ({ stationboard: board }) };
+  return { ok: true, json: async () => ({ stationboard: board }) };
 };
 {
   const tt = {
@@ -214,6 +222,19 @@ globalThis.fetch = async (url) => {
   // Same query again: no new requests.
   card.hass = { language: "de", states: tt };
   assert.equal(asked.length, 3);
+  // The failed stop is asked for again after a minute.
+  const realNow = Date.now;
+  Date.now = () => realNow() + 61000;
+  card.hass = { language: "de", states: tt };
+  assert.equal(asked.length, 6);
+  Date.now = realNow;
+  // Nothing but the failed stop: no data, not "no departures".
+  const alone = new Multi();
+  alone.setConfig({ show_clock: false, entities: ["sensor.down"], datetime_entity: "datetime.t", mode_entity: "select.m" });
+  alone.hass = { language: "de", states: tt };
+  await new Promise((r) => setTimeout(r, 0));
+  await new Promise((r) => setTimeout(r, 0));
+  assert.ok(alone.shadowRoot.innerHTML.includes("Zurzeit keine Daten"));
 }
 
 // The editor: a colour with transparency is shown by its colour and survives
