@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.21.3 — 2026-12-25
+
+- **Fixed: a new real-time token entered under *Reconfigure* was ignored** when a token was already stored; the old one stayed in use. It now replaces the old one on every board and connection, as it does under *Configure*. The same goes for a new token entered while adding a station.
+
 ## 1.21.2 — 2026-12-24
 
 - **Quality scale: Platinum.** The whole code is typed and checked by mypy in strict mode on every push (the last open rule, `strict-typing`). Nothing changes in what the integration does: entities, ids, attributes and settings are as before.

@@ -6,6 +6,7 @@ from __future__ import annotations
 
 from unittest.mock import patch
 
+import pytest
 import voluptuous as vol
 from homeassistant import config_entries
 from homeassistant.config_entries import ConfigEntryState
@@ -241,7 +242,8 @@ async def test_board_moved_to_another_stop_drops_what_belonged_to_the_old_one(ha
     )
     assert result["reason"] == "reconfigure_successful"
     await hass.async_block_till_done()
-    assert entry.options == {"line_label": "full"}
+    assert entry.options == {"line_label": "full", CONF_OJP_TOKEN: "token"}
+    assert CONF_OJP_TOKEN not in entry.data
     assert entry.runtime_data.seen_directions == {}
     attrs = hass.states.get(BOARD_ENTITY).attributes
     assert attrs["limit"] == 5 and attrs["direction_filter"] == []
@@ -258,6 +260,51 @@ async def test_same_stop_keeps_its_directions(hass: HomeAssistant, api: FakeApi)
     assert result["reason"] == "reconfigure_successful"
     await hass.async_block_till_done()
     assert entry.options == {"directions": ["6|H"]}
+
+
+@pytest.mark.parametrize("new", ["new-token", ""])
+async def test_reconfigure_replaces_the_token_everywhere(hass: HomeAssistant, api: FakeApi, new: str) -> None:
+    entry = add_board(hass, options={CONF_OJP_TOKEN: "old-token", "line_label": "full"})
+    legacy = add_board(hass, entry_id="board0002", station=THUN, **{CONF_OJP_TOKEN: "old-token"})
+    route = add_connection(hass, options={CONF_OJP_TOKEN: "old-token", CONF_LIMIT: 4})
+    result = await _reconfigure(hass, entry)
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"query": "Bern"})
+    assert _defaults(result)[CONF_OJP_TOKEN] == "old-token"
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_STATION_ID: "8507000", CONF_LIMIT: 5, "transportations": [], CONF_OJP_TOKEN: new}
+    )
+    assert result["reason"] == "reconfigure_successful"
+    await hass.async_block_till_done()
+    for each in (entry, legacy, route):
+        assert each.options.get(CONF_OJP_TOKEN, "") == new
+        assert CONF_OJP_TOKEN not in each.data
+    assert entry.options["line_label"] == "full"
+    assert route.options[CONF_LIMIT] == 4
+
+
+async def test_reconfigured_connection_keeps_the_token(hass: HomeAssistant, api: FakeApi) -> None:
+    """The form of a connection does not ask for the token."""
+    route = add_connection(hass, options={CONF_OJP_TOKEN: "token"})
+    result = await _reconfigure(hass, route)
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"from_query": "Bern", "to_query": "Thun"})
+    assert CONF_OJP_TOKEN not in _defaults(result)
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_FROM_ID: "from:8507000", CONF_TO_ID: "to:8507100", CONF_LIMIT: 6}
+    )
+    assert result["reason"] == "reconfigure_successful"
+    await hass.async_block_till_done()
+    assert route.options[CONF_OJP_TOKEN] == "token"
+
+
+async def test_a_new_board_hands_its_token_to_the_others(hass: HomeAssistant, api: FakeApi) -> None:
+    other = add_board(hass, entry_id="board0002", station=THUN, options={CONF_OJP_TOKEN: "old-token"})
+    result = await _start(hass, "station")
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"query": "Bern"})
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_STATION_ID: "8507000", CONF_LIMIT: 8, "transportations": [], CONF_OJP_TOKEN: "new-token"}
+    )
+    assert result["data"][CONF_OJP_TOKEN] == "new-token"
+    assert other.options[CONF_OJP_TOKEN] == "new-token"
 
 
 async def test_board_cannot_be_moved_onto_a_station_that_has_one(hass: HomeAssistant, api: FakeApi) -> None:

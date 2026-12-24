@@ -298,13 +298,21 @@ class SwissTransportConfigFlow(ConfigFlow, domain=DOMAIN):
         # Update, then let the entry's update listener reload it (Home
         # Assistant asks integrations with a listener to do it that way).
         # Where the listener only refreshes, the reload is scheduled here.
+        new_options = self._reconfigured_options(entry, data)
+        token: str | None = data.pop(CONF_OJP_TOKEN, None)  # None: the form did not ask for it
+        if token:
+            new_options[CONF_OJP_TOKEN] = token
+        elif token is not None:
+            new_options.pop(CONF_OJP_TOKEN, None)
         self.hass.config_entries.async_update_entry(
             entry,
             unique_id=self.unique_id,
             title=title,
             data=data,
-            options=self._reconfigured_options(entry, data),
+            options=new_options,
         )
+        if token is not None:
+            _apply_token_everywhere(self.hass, token, current_entry_id=entry.entry_id)
         if not _LISTENER_RELOADS:
             self.hass.config_entries.async_schedule_reload(entry.entry_id)
         return self.async_abort(reason="reconfigure_successful")
@@ -382,8 +390,14 @@ class SwissTransportConfigFlow(ConfigFlow, domain=DOMAIN):
                     CONF_LIMIT: int(user_input.get(CONF_LIMIT, DEFAULT_LIMIT)),
                     CONF_TRANSPORTATIONS: transportations,
                 }
-                if token:
+                # The token is integration-wide. While reconfiguring, _finish
+                # stores it and hands it (or its removal) to every other
+                # entry; a new board with another token hands it on here.
+                if self._entry is not None:
                     data[CONF_OJP_TOKEN] = token
+                elif token:
+                    data[CONF_OJP_TOKEN] = token
+                    _apply_token_everywhere(self.hass, token)
                 return await self._finish(
                     title=t("device_name", self.hass, station=station["name"]),
                     data=data,
