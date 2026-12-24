@@ -39,12 +39,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: SwissTransportConfigEntr
     except Exception:  # noqa: BLE001 - serving the card must never block setup
         _LOGGER.exception("Serving the bundled Lovelace card failed")
 
+    coordinator: SwissTransportCoordinator | SwissConnectionCoordinator
     if entry.data.get(CONF_ENTRY_TYPE) == ENTRY_TYPE_CONNECTION:
-        coordinator = SwissConnectionCoordinator(hass, entry)
-        entry.async_on_unload(coordinator.unwatch_board)
+        coordinator = route = SwissConnectionCoordinator(hass, entry)
+        entry.async_on_unload(route.unwatch_board)
     else:
-        coordinator = SwissTransportCoordinator(hass, entry)
-        await coordinator.async_load_directions()
+        coordinator = board = SwissTransportCoordinator(hass, entry)
+        await board.async_load_directions()
     await coordinator.async_config_entry_first_refresh()
 
     entry.runtime_data = coordinator

@@ -15,13 +15,18 @@ from __future__ import annotations
 import asyncio
 import time
 from datetime import datetime, timezone
+from typing import Any, NoReturn
 
 import aiohttp
-import voluptuous as vol
 
 from homeassistant.core import HomeAssistant, ServiceCall, ServiceResponse, SupportsResponse
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import config_validation as cv
+
+try:  # Home Assistant 2026.10 and newer validate with probatio
+    import probatio as vol
+except ImportError:  # pragma: no cover - older Home Assistant
+    import voluptuous as vol  # type: ignore[no-redef]
 
 from .const import DEFAULT_CONNECTION_LIMIT, DEFAULT_LIMIT, DOMAIN, MAX_CONNECTION_LIMIT, TRANSPORT_TYPES
 from .coordinator import async_fetch_connections, async_fetch_stationboard, async_search_stations
@@ -68,7 +73,7 @@ def _in_minutes(ts: int | None, now: float) -> int | None:
     return max(0, int((ts - now) // 60))
 
 
-async def _resolve_station(hass: HomeAssistant, value: str) -> dict:
+async def _resolve_station(hass: HomeAssistant, value: str) -> dict[str, Any]:
     """A stop by id or name -> {id, name}. Names go through the station
     search; the first match wins, as it does in the config flow."""
     value = value.strip()
@@ -89,7 +94,7 @@ async def _resolve_station(hass: HomeAssistant, value: str) -> dict:
     return {"id": stations[0]["id"], "name": stations[0]["name"]}
 
 
-def _raise_for_api(err: Exception) -> None:
+def _raise_for_api(err: Exception) -> NoReturn:
     if isinstance(err, aiohttp.ClientResponseError) and err.status == 429:
         raise HomeAssistantError(translation_domain=DOMAIN, translation_key="rate_limited") from err
     raise HomeAssistantError(translation_domain=DOMAIN, translation_key="api_unreachable") from err

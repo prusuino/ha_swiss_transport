@@ -42,11 +42,11 @@ def _compact(value: Any, depth: int = 0) -> Any:
             out["…"] = f"{len(items) - MAX_ITEMS} more keys ({len(items)} total)"
         return out
     if isinstance(value, (list, tuple, set, frozenset)):
-        items = list(value)
-        out = [_compact(v, depth + 1) for v in items[:MAX_ITEMS]]
-        if len(items) > MAX_ITEMS:
-            out.append(f"… {len(items) - MAX_ITEMS} more ({len(items)} total)")
-        return out
+        values = list(value)
+        compacted = [_compact(v, depth + 1) for v in values[:MAX_ITEMS]]
+        if len(values) > MAX_ITEMS:
+            compacted.append(f"… {len(values) - MAX_ITEMS} more ({len(values)} total)")
+        return compacted
     if isinstance(value, (datetime, date)):
         return value.isoformat()
     if isinstance(value, timedelta):

@@ -3,3 +3,11 @@ testpaths = ["tests"]
 pythonpath = ["."]
 asyncio_mode = "auto"
 filterwarnings = ["ignore::DeprecationWarning"]
+
+# Types (the "Types" workflow): mypy in strict mode over the integration,
+# the Platinum rule "strict-typing". Home Assistant hands its names on from
+# the component packages without listing them, hence implicit_reexport.
+[tool.mypy]
+strict = true
+implicit_reexport = true
+enable_error_code = ["ignore-without-code", "redundant-self", "truthy-iterable"]

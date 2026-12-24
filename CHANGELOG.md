@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.21.2 — 2026-12-24
+
+- **Quality scale: Platinum.** The whole code is typed and checked by mypy in strict mode on every push (the last open rule, `strict-typing`). Nothing changes in what the integration does: entities, ids, attributes and settings are as before.
+
 ## 1.21.1 — 2026-12-22
 
 - **Fixed: the commuter blueprint missed most delays, cancellations and platform changes.** It only looked when the next departure changed. Import the blueprint again to get the change.

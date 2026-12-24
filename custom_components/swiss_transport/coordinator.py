@@ -10,6 +10,9 @@ import logging
 import xml.etree.ElementTree as ET
 from collections.abc import Callable
 from datetime import datetime, timedelta, timezone
+from typing import Any
+
+from aiohttp import ClientSession, ClientTimeout
 
 from homeassistant.config_entries import ConfigEntry, ConfigEntryState
 from homeassistant.core import HomeAssistant, callback
@@ -70,7 +73,7 @@ async def async_reverse_geocode(hass: HomeAssistant, lat: float, lon: float) -> 
     }
     try:
         async with session.get(
-            NOMINATIM_URL, params=params, headers=_GEOCODE_HEADERS, timeout=FETCH_TIMEOUT_SECONDS
+            NOMINATIM_URL, params=params, headers=_GEOCODE_HEADERS, timeout=ClientTimeout(total=FETCH_TIMEOUT_SECONDS)
         ) as resp:
             resp.raise_for_status()
             data = await resp.json(content_type=None)
@@ -85,13 +88,13 @@ async def async_reverse_geocode(hass: HomeAssistant, lat: float, lon: float) -> 
     return ", ".join(parts) or None
 
 
-async def async_search_stations(hass: HomeAssistant, query: str) -> list[dict]:
+async def async_search_stations(hass: HomeAssistant, query: str) -> list[dict[str, Any]]:
     """Search stations by name for the config flow. Returns a list of
     {id, name, latitude, longitude}."""
     session = async_get_clientsession(hass)
     params = {"query": query, "type": "station"}
     async with session.get(
-        f"{API_BASE}/locations", params=params, timeout=FETCH_TIMEOUT_SECONDS
+        f"{API_BASE}/locations", params=params, timeout=ClientTimeout(total=FETCH_TIMEOUT_SECONDS)
     ) as resp:
         resp.raise_for_status()
         data = await resp.json(content_type=None)
@@ -135,7 +138,7 @@ def _line_label(category: str, number: str, mode: str = DEFAULT_LINE_LABEL) -> s
     return f"{category}{number}"
 
 
-def _capacity_level(entry: dict) -> int | None:
+def _capacity_level(entry: dict[str, Any]) -> int | None:
     """Expected occupancy of a journey on the 1 (low) .. 3 (high) scale the
     card renders: the fuller of the two classes, as the API forecasts it in
     `capacity1st` / `capacity2nd`. None when it has no forecast."""
@@ -147,7 +150,7 @@ def _capacity_level(entry: dict) -> int | None:
     return max(levels) if levels else None
 
 
-def _parse_departure(entry: dict, line_label: str = DEFAULT_LINE_LABEL) -> dict | None:
+def _parse_departure(entry: dict[str, Any], line_label: str = DEFAULT_LINE_LABEL) -> dict[str, Any] | None:
     """Flatten one stationboard entry into a compact departure dict."""
     stop = entry.get("stop") or {}
     ts = stop.get("departureTimestamp")
@@ -181,7 +184,7 @@ def _parse_departure(entry: dict, line_label: str = DEFAULT_LINE_LABEL) -> dict 
     return dep
 
 
-def _parse_board(data: dict, line_label: str = DEFAULT_LINE_LABEL) -> list[dict]:
+def _parse_board(data: dict[str, Any], line_label: str = DEFAULT_LINE_LABEL) -> list[dict[str, Any]]:
     """Flatten and sort the departures of one stationboard answer."""
     departures = []
     for entry in data.get("stationboard", []):
@@ -196,12 +199,13 @@ def _parse_board(data: dict, line_label: str = DEFAULT_LINE_LABEL) -> list[dict]
     return departures
 
 
-async def _async_get_board(session, params: dict) -> dict:
+async def _async_get_board(session: ClientSession, params: dict[str, Any]) -> dict[str, Any]:
     async with session.get(
-        f"{API_BASE}/stationboard", params=params, timeout=FETCH_TIMEOUT_SECONDS
+        f"{API_BASE}/stationboard", params=params, timeout=ClientTimeout(total=FETCH_TIMEOUT_SECONDS)
     ) as resp:
         resp.raise_for_status()
-        return await resp.json(content_type=None)
+        board: dict[str, Any] = await resp.json(content_type=None)
+        return board
 
 
 async def async_fetch_stationboard(
@@ -210,12 +214,12 @@ async def async_fetch_stationboard(
     limit: int,
     transportations: list[str] | None,
     line_label: str = DEFAULT_LINE_LABEL,
-) -> dict:
+) -> dict[str, Any]:
     """Fetch the stationboard for one station."""
     session = async_get_clientsession(hass)
     # showCancelled keeps cancelled journeys on the board, each row then
     # carries `cancelled`; without it they are silently left out.
-    params = {"id": station_id, "limit": str(limit), "showCancelled": "1"}
+    params: dict[str, str | list[str]] = {"id": station_id, "limit": str(limit), "showCancelled": "1"}
     if transportations:
         # The API accepts the parameter repeated once per type.
         params["transportations"] = transportations
@@ -257,7 +261,7 @@ def _minute(ts: int) -> int:
     return ts - ts % 60
 
 
-def _ojp_iso_to_ts(value) -> int | None:
+def _ojp_iso_to_ts(value: str | None) -> int | None:
     """OJP time ('2026-07-19T21:32:00Z') -> unix seconds."""
     try:
         return int(datetime.fromisoformat(str(value).replace("Z", "+00:00")).timestamp())
@@ -291,12 +295,12 @@ def _build_stop_event_request(station_id: str, limit: int, when: datetime | None
     )
 
 
-def _txt(elem, path: str) -> str | None:
+def _txt(elem: ET.Element, path: str) -> str | None:
     node = elem.find(path, _OJP_NS)
     return node.text if node is not None else None
 
 
-def _parse_ojp_stationboard(xml_text: str) -> dict:
+def _parse_ojp_stationboard(xml_text: str) -> dict[str, Any]:
     """Turn an OJP StopEventResponse into
     {"events": {timetabled_ts: [event, ...]}, "alerts": [text, ...]}.
 
@@ -320,7 +324,7 @@ def _parse_ojp_stationboard(xml_text: str) -> dict:
             if text and text not in alerts:
                 alerts.append(text)
 
-    events: dict[int, list[dict]] = {}
+    events: dict[int, list[dict[str, Any]]] = {}
     for r in root.findall(".//o:StopEventResult", _OJP_NS):
         planned = _ojp_iso_to_ts(_txt(r, ".//o:ServiceDeparture/o:TimetabledTime"))
         if planned is None:
@@ -366,19 +370,19 @@ def _direction_id(line: str | None, direction: str | None) -> str | None:
     return f"{line}|{direction}" if line and direction else None
 
 
-def direction_order(key: str) -> tuple:
+def direction_order(key: str) -> tuple[int, int, str, str]:
     """Sort key of a direction id: by line number, then line, then direction."""
     line, _, direction = key.partition("|")
     digits = "".join(ch for ch in line if ch.isdigit())
     return (0, int(digits), line, direction) if digits else (1, 0, line, direction)
 
 
-def directions_store(hass: HomeAssistant, entry_id: str) -> Store:
+def directions_store(hass: HomeAssistant, entry_id: str) -> Store[dict[str, str]]:
     """Where a station board keeps the lines and directions it has seen."""
     return Store(hass, 1, f"{DOMAIN}.directions_{entry_id}")
 
 
-def direction_choices(ojp: dict) -> dict[str, str]:
+def direction_choices(ojp: dict[str, Any]) -> dict[str, str]:
     """The lines and directions of a parsed OJP answer, for choosing from:
     id -> "<line> → <most frequent destination>", ordered by line. Where the
     stop has named Haltekanten (the large ones: "A", "D", a track number),
@@ -438,7 +442,7 @@ async def async_fetch_directions(hass: HomeAssistant, token: str, station_id: st
     )
     if isinstance(answers[0], BaseException):
         raise answers[0]
-    events: dict[int, list[dict]] = {}
+    events: dict[int, list[dict[str, Any]]] = {}
     for answer in answers:
         if isinstance(answer, BaseException):
             continue
@@ -469,7 +473,7 @@ async def _async_ojp_post(
     }
     body = _build_stop_event_request(station_id, limit, when)
     async with session.post(
-        OJP_ENDPOINT, data=body.encode("utf-8"), headers=headers, timeout=FETCH_TIMEOUT_SECONDS
+        OJP_ENDPOINT, data=body.encode("utf-8"), headers=headers, timeout=ClientTimeout(total=FETCH_TIMEOUT_SECONDS)
     ) as resp:
         if resp.status in (401, 403):
             raise OjpAuthError(resp.status)
@@ -479,7 +483,7 @@ async def _async_ojp_post(
 
 async def async_fetch_ojp_stationboard(
     hass: HomeAssistant, token: str, station_id: str, limit: int, when: datetime | None = None
-) -> dict:
+) -> dict[str, Any]:
     """POST an OJP StopEventRequest and parse the response. Raises on failure
     (OjpAuthError for a rejected token); callers treat enrichment as
     best-effort and fall back to opendata.ch."""
@@ -494,7 +498,7 @@ async def async_validate_ojp_token(hass: HomeAssistant, token: str, station_id: 
     await _async_ojp_post(hass, token, station_id, 1)
 
 
-def _same_line(dep: dict, event: dict) -> bool:
+def _same_line(dep: dict[str, Any], event: dict[str, Any]) -> bool:
     """Whether a board row and a real-time departure are of the same line.
     The board names it "6" or "S9", the real-time source "6", "S9" or
     "S 9". A departure whose line the real-time source does not name
@@ -504,7 +508,7 @@ def _same_line(dep: dict, event: dict) -> bool:
     return not line or line in {(name or "").replace(" ", "").lower() for name in names}
 
 
-def _same_destination(dep: dict, event: dict) -> bool:
+def _same_destination(dep: dict[str, Any], event: dict[str, Any]) -> bool:
     """Whether both name the same destination: "Zürich, Zoo" is "Zoo"."""
     to = (dep.get("to") or "").strip().lower()
     destination = (event.get("destination") or "").strip().lower()
@@ -513,7 +517,7 @@ def _same_destination(dep: dict, event: dict) -> bool:
     return to == destination or to.rpartition(",")[2].strip() == destination.rpartition(",")[2].strip()
 
 
-def _match_minute(rows: list[dict], events: list[dict]) -> list[dict | None]:
+def _match_minute(rows: list[dict[str, Any]], events: list[dict[str, Any]]) -> list[dict[str, Any] | None]:
     """Which real-time departure belongs to which board row of one minute:
     one per row, None where it cannot be told.
 
@@ -525,7 +529,7 @@ def _match_minute(rows: list[dict], events: list[dict]) -> list[dict | None]:
     if len(rows) == 1 and len(events) == 1:
         # nothing to mix up; the two sources may name the line differently
         return [events[0]]
-    found: list[dict | None] = [None] * len(rows)
+    found: list[dict[str, Any] | None] = [None] * len(rows)
     free = list(events)
     for index, dep in enumerate(rows):
         for event in free:
@@ -547,13 +551,13 @@ def _match_minute(rows: list[dict], events: list[dict]) -> list[dict | None]:
     return found
 
 
-def _apply_ojp(board: dict, ojp: dict) -> None:
+def _apply_ojp(board: dict[str, Any], ojp: dict[str, Any]) -> None:
     """Overlay OJP real-time facts onto the opendata.ch board in place."""
     events = ojp.get("events") or {}
-    minutes: dict[int, list[dict]] = {}
+    minutes: dict[int, list[dict[str, Any]]] = {}
     for dep in board.get("departures", []):
         minutes.setdefault(_minute(dep["departure_ts"]), []).append(dep)
-    pairs: list[tuple[dict, dict]] = []
+    pairs: list[tuple[dict[str, Any], dict[str, Any]]] = []
     for minute, rows in minutes.items():
         if matches := events.get(minute):
             pairs += [(dep, match) for dep, match in zip(rows, _match_minute(rows, matches)) if match]
@@ -581,7 +585,7 @@ def _apply_ojp(board: dict, ojp: dict) -> None:
     board["realtime"] = True
 
 
-def _duration_to_minutes(value) -> int | None:
+def _duration_to_minutes(value: str | None) -> int | None:
     """'00d00:27:00' -> 27 (total minutes)."""
     try:
         days, rest = str(value).split("d")
@@ -591,7 +595,7 @@ def _duration_to_minutes(value) -> int | None:
         return None
 
 
-def _platform(stop: dict) -> tuple[str | None, bool]:
+def _platform(stop: dict[str, Any]) -> tuple[str | None, bool]:
     """The platform of a departure or an arrival, and whether it differs from
     the timetable: the forecast names another one on a platform change."""
     planned = stop.get("platform")
@@ -601,7 +605,7 @@ def _platform(stop: dict) -> tuple[str | None, bool]:
     return planned, False
 
 
-def _parse_connection(con: dict, line_label: str = DEFAULT_LINE_LABEL) -> dict | None:
+def _parse_connection(con: dict[str, Any], line_label: str = DEFAULT_LINE_LABEL) -> dict[str, Any] | None:
     frm = con.get("from") or {}
     to = con.get("to") or {}
     dep_ts = frm.get("departureTimestamp")
@@ -679,12 +683,12 @@ async def async_fetch_connections(
     to_id: str,
     limit: int,
     line_label: str = DEFAULT_LINE_LABEL,
-) -> dict:
+) -> dict[str, Any]:
     """Fetch upcoming connections between two stations."""
     session = async_get_clientsession(hass)
     params = {"from": from_id, "to": to_id, "limit": str(limit)}
     async with session.get(
-        f"{API_BASE}/connections", params=params, timeout=FETCH_TIMEOUT_SECONDS
+        f"{API_BASE}/connections", params=params, timeout=ClientTimeout(total=FETCH_TIMEOUT_SECONDS)
     ) as resp:
         resp.raise_for_status()
         data = await resp.json(content_type=None)
@@ -707,7 +711,7 @@ async def async_fetch_connections(
     }
 
 
-def _with_cancellations(route: dict, board: dict | None) -> dict:
+def _with_cancellations(route: dict[str, Any], board: dict[str, Any] | None) -> dict[str, Any]:
     """Mark the connections whose first train the departure board of the
     same station lists: `cancelled` says whether that train runs.
 
@@ -776,7 +780,7 @@ def _update_failed(host: str, err: Exception) -> UpdateFailed:
 
 
 def _apply_rate_limit_backoff(
-    coordinator: DataUpdateCoordinator, err: Exception, normal_seconds: int
+    coordinator: DataUpdateCoordinator[dict[str, Any]], err: Exception, normal_seconds: int
 ) -> None:
     """Slow the poll right down after an HTTP 429.
 
@@ -798,7 +802,7 @@ def _apply_rate_limit_backoff(
     coordinator.update_interval = backoff
 
 
-class SwissTransportCoordinator(DataUpdateCoordinator[dict]):
+class SwissTransportCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     """Fetches the departure board for one configured station."""
 
     def __init__(self, hass: HomeAssistant, entry: ConfigEntry) -> None:
@@ -846,7 +850,7 @@ class SwissTransportCoordinator(DataUpdateCoordinator[dict]):
         self._known_directions = {}
         await self._directions_store.async_remove()
 
-    def _filter_directions(self, board: dict, wanted: set[str], limit: int) -> None:
+    def _filter_directions(self, board: dict[str, Any], wanted: set[str], limit: int) -> None:
         """Keep the departures of the wanted lines and directions, in place.
         A departure of a wanted line whose direction is not known (yet)
         stays: showing one row too many is the smaller mistake than hiding
@@ -876,7 +880,7 @@ class SwissTransportCoordinator(DataUpdateCoordinator[dict]):
         board["departures"] = kept[:limit]
         board["direction_filter"] = sorted(wanted)
 
-    async def _async_update_data(self) -> dict:
+    async def _async_update_data(self) -> dict[str, Any]:
         data = self._entry.data
         options = self._entry.options
         limit = options.get(CONF_LIMIT, data.get(CONF_LIMIT, DEFAULT_LIMIT))
@@ -951,7 +955,7 @@ class SwissTransportCoordinator(DataUpdateCoordinator[dict]):
         return result
 
 
-class SwissConnectionCoordinator(DataUpdateCoordinator[dict]):
+class SwissConnectionCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     """Fetches upcoming connections for one saved from -> to route."""
 
     def __init__(self, hass: HomeAssistant, entry: ConfigEntry) -> None:
@@ -1011,7 +1015,7 @@ class SwissConnectionCoordinator(DataUpdateCoordinator[dict]):
             self.data = marked
             self.async_update_listeners()
 
-    async def _async_update_data(self) -> dict:
+    async def _async_update_data(self) -> dict[str, Any]:
         from .const import (  # local import avoids a cycle at module load
             CONF_FROM_ID,
             CONF_LIMIT,

@@ -12,7 +12,7 @@ version the module still imports, but offers no conditions.
 """
 from __future__ import annotations
 
-import voluptuous as vol
+from typing import TYPE_CHECKING, Any
 
 from homeassistant.components.sensor import DOMAIN as SENSOR_DOMAIN, SensorDeviceClass
 from homeassistant.const import CONF_FOR, CONF_OPTIONS, CONF_TARGET
@@ -20,6 +20,14 @@ from homeassistant.core import HomeAssistant, State
 from homeassistant.helpers import config_validation as cv, entity_registry as er
 
 from .const import DOMAIN
+
+try:  # Home Assistant 2026.10 and newer validate with probatio
+    import probatio as vol
+except ImportError:  # pragma: no cover - older Home Assistant
+    import voluptuous as vol  # type: ignore[no-redef]
+
+if TYPE_CHECKING:
+    from homeassistant.helpers.condition import ConditionConfig
 
 CONF_MINIMUM_DELAY = "minimum_delay"
 
@@ -33,7 +41,7 @@ try:
         EntityConditionBase,
     )
 except ImportError:  # Home Assistant before 2026.11: no condition platform API
-    CONDITIONS: dict = {}
+    CONDITIONS: dict[str, type[Condition]] = {}
 else:
     BOARD_DOMAIN_SPECS = {SENSOR_DOMAIN: DomainSpec(device_class=SensorDeviceClass.TIMESTAMP)}
 
@@ -58,7 +66,7 @@ else:
             and entry.platform == DOMAIN
         }
 
-    def _next_item(state: State) -> dict | None:
+    def _next_item(state: State) -> dict[str, Any] | None:
         """The next departure of a board, or the next connection of a route."""
         items = state.attributes.get("departures") or state.attributes.get("connections") or []
         return items[0] if items else None
@@ -69,7 +77,7 @@ else:
         _domain_specs = BOARD_DOMAIN_SPECS
         _schema = DELAY_SCHEMA
 
-        def __init__(self, hass: HomeAssistant, config) -> None:
+        def __init__(self, hass: HomeAssistant, config: ConditionConfig) -> None:
             super().__init__(hass, config)
             self._minimum = int((config.options or {}).get(CONF_MINIMUM_DELAY) or 5)
 
@@ -92,12 +100,12 @@ else:
         def is_valid_state(self, entity_state: State) -> bool:
             return bool(entity_state.attributes.get("alerts"))
 
-    CONDITIONS: dict[str, type[Condition]] = {
+    CONDITIONS = {
         "is_departure_delayed": _IsDepartureDelayed,
         "has_disruption": _HasDisruption,
     }
 
 
-async def async_get_conditions(hass: HomeAssistant) -> dict:
+async def async_get_conditions(hass: HomeAssistant) -> dict[str, type[Condition]]:
     """Return the conditions of this integration."""
     return CONDITIONS

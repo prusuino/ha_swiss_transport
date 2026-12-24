@@ -10,10 +10,8 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any
 
-import voluptuous as vol
-from homeassistant.config_entries import ConfigEntry, ConfigFlow, OptionsFlow
-from homeassistant.core import callback
-from homeassistant.data_entry_flow import FlowResult
+from homeassistant.config_entries import ConfigEntry, ConfigFlow, ConfigFlowResult, OptionsFlow
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.selector import (
     NumberSelector,
@@ -27,6 +25,11 @@ from homeassistant.helpers.selector import (
     TextSelectorConfig,
     TextSelectorType,
 )
+
+try:  # Home Assistant 2026.10 and newer validate with probatio
+    import probatio as vol
+except ImportError:  # pragma: no cover - older Home Assistant
+    import voluptuous as vol  # type: ignore[no-redef]
 
 # Whether the entry's update listener reloads the entry on a change (then a
 # reconfigure must not reload again, see _finish).
@@ -102,7 +105,7 @@ def _directions_selector(choices: dict[str, str]) -> SelectSelector:
     )
 
 
-async def _async_direction_choices(hass, token: str, station_id: str, chosen: list[str], coordinator) -> dict[str, str]:
+async def _async_direction_choices(hass: HomeAssistant, token: str, station_id: str, chosen: list[str], coordinator: Any) -> dict[str, str]:
     """The lines and directions to choose from at a stop: what leaves there
     now and at a few later times according to the real-time source (the
     peaks, a weekend night), what the board has seen there before, and
@@ -128,7 +131,7 @@ def _token_selector() -> TextSelector:
     return TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD))
 
 
-def _effective_token(hass) -> str:
+def _effective_token(hass: HomeAssistant) -> str:
     """The OJP token currently configured anywhere in the integration. The
     token is integration-wide: set once, it applies to every station board."""
     for entry in hass.config_entries.async_entries(DOMAIN):
@@ -138,17 +141,17 @@ def _effective_token(hass) -> str:
     return ""
 
 
-def _probe_station_id(hass, entry: ConfigEntry) -> str:
+def _probe_station_id(hass: HomeAssistant, entry: ConfigEntry) -> str:
     """A station to test the token against: the entry's own, or that of any
     station board when the entry is a saved connection."""
     for candidate in (entry, *hass.config_entries.async_entries(DOMAIN)):
         station_id = candidate.data.get(CONF_STATION_ID)
         if station_id:
-            return station_id
+            return str(station_id)
     return "8507000"  # Bern
 
 
-async def _async_check_ojp_token(hass, token: str, station_id: str) -> dict[str, str]:
+async def _async_check_ojp_token(hass: HomeAssistant, token: str, station_id: str) -> dict[str, str]:
     """Probe opentransportdata.swiss with the token before it is stored, so a
     bad token is reported in the form instead of failing silently later.
     Returns the form errors to show — empty when the token is accepted."""
@@ -161,7 +164,7 @@ async def _async_check_ojp_token(hass, token: str, station_id: str) -> dict[str,
     return {}
 
 
-def _apply_token_everywhere(hass, token: str, current_entry_id: str | None = None) -> None:
+def _apply_token_everywhere(hass: HomeAssistant, token: str, current_entry_id: str | None = None) -> None:
     """Keep the OJP token consistent across all entries so it can be managed
     from any one of them. Options are the single source of truth; the token is
     stripped from entry .data. The current entry's options are set by the
@@ -186,7 +189,7 @@ def _apply_token_everywhere(hass, token: str, current_entry_id: str | None = Non
             hass.config_entries.async_update_entry(entry, data=new_data, options=new_options)
 
 
-def _transport_selector(hass) -> SelectSelector:
+def _transport_selector(hass: HomeAssistant) -> SelectSelector:
     return SelectSelector(
         SelectSelectorConfig(
             options=[
@@ -211,13 +214,13 @@ class SwissTransportConfigFlow(ConfigFlow, domain=DOMAIN):
         return SwissTransportOptionsFlow()
 
     def __init__(self) -> None:
-        self._results: dict[str, dict] = {}
+        self._results: dict[str, dict[str, Any]] = {}
         self._entry: ConfigEntry | None = None
-        self._from: dict | None = None  # chosen origin (connection mode)
+        self._from: dict[str, Any] | None = None  # chosen origin (connection mode)
 
     # ------------------------------------------------------------ reconfigure
 
-    async def async_step_reconfigure(self, user_input: dict[str, Any] | None = None):
+    async def async_step_reconfigure(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Change the entry with the same steps as its setup. The entry
         keeps its id, so its entities keep their ids and history; the
         entities of a station or location that is no longer selected are
@@ -229,11 +232,11 @@ class SwissTransportConfigFlow(ConfigFlow, domain=DOMAIN):
 
     # ------------------------------------------------------- reauthentication
 
-    async def async_step_reauth(self, entry_data: Mapping[str, Any]) -> FlowResult:
+    async def async_step_reauth(self, entry_data: Mapping[str, Any]) -> ConfigFlowResult:
         """opentransportdata.swiss rejected the real-time token."""
         return await self.async_step_reauth_confirm()
 
-    async def async_step_reauth_confirm(self, user_input: dict[str, Any] | None = None) -> FlowResult:
+    async def async_step_reauth_confirm(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Ask for a new token. An empty field removes the token, and the
         boards go on without real-time data."""
         entry = self._get_reauth_entry()
@@ -270,7 +273,7 @@ class SwissTransportConfigFlow(ConfigFlow, domain=DOMAIN):
         if self._entry is None or self.unique_id != self._entry.unique_id:
             self._abort_if_unique_id_configured()
 
-    async def _finish(self, *, title: str, data: dict[str, Any], options: dict[str, Any] | None = None):
+    async def _finish(self, *, title: str, data: dict[str, Any], options: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Create the entry, or update the one being reconfigured in place."""
         if self._entry is None:
             if options is not None:
@@ -287,7 +290,7 @@ class SwissTransportConfigFlow(ConfigFlow, domain=DOMAIN):
                 registry.async_remove(reg_entry.entity_id)
         if data.get(CONF_STATION_ID) != entry.data.get(CONF_STATION_ID):
             # The lines and directions seen belong to the old stop.
-            coordinator = getattr(entry, "runtime_data", None)
+            coordinator: Any = getattr(entry, "runtime_data", None)
             if hasattr(coordinator, "async_forget_directions"):
                 await coordinator.async_forget_directions()
             else:
@@ -306,7 +309,7 @@ class SwissTransportConfigFlow(ConfigFlow, domain=DOMAIN):
             self.hass.config_entries.async_schedule_reload(entry.entry_id)
         return self.async_abort(reason="reconfigure_successful")
 
-    def _reconfigured_options(self, entry, data: dict[str, Any]) -> dict[str, Any]:
+    def _reconfigured_options(self, entry: ConfigEntry, data: dict[str, Any]) -> dict[str, Any]:
         """The options to keep on a reconfigure: the user's current ones,
         except what the form just asked for (options win over the data, so an
         old limit would hide the new one) and, at another stop, the lines and
@@ -318,7 +321,7 @@ class SwissTransportConfigFlow(ConfigFlow, domain=DOMAIN):
             options.pop(CONF_DIRECTIONS, None)
         return options
 
-    async def async_step_user(self, user_input: dict[str, Any] | None = None) -> FlowResult:
+    async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         if user_input is not None:
             if user_input[CONF_MODE] == MODE_CONNECTION:
                 return await self.async_step_connection()
@@ -339,7 +342,7 @@ class SwissTransportConfigFlow(ConfigFlow, domain=DOMAIN):
         )
         return self.async_show_form(step_id="user", data_schema=schema)
 
-    async def async_step_station(self, user_input: dict[str, Any] | None = None) -> FlowResult:
+    async def async_step_station(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         errors: dict[str, str] = {}
         if user_input is not None:
             query = (user_input.get(CONF_QUERY) or "").strip()
@@ -357,7 +360,7 @@ class SwissTransportConfigFlow(ConfigFlow, domain=DOMAIN):
         schema = vol.Schema({vol.Required(CONF_QUERY, default=""): str})
         return self.async_show_form(step_id="station", data_schema=schema, errors=errors)
 
-    async def async_step_pick(self, user_input: dict[str, Any] | None = None) -> FlowResult:
+    async def async_step_pick(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         errors: dict[str, str] = {}
         if user_input is not None:
             station = self._results.get(user_input[CONF_STATION_ID])
@@ -406,7 +409,7 @@ class SwissTransportConfigFlow(ConfigFlow, domain=DOMAIN):
 
     # --- Connection mode: search origin, then destination ---
 
-    async def async_step_connection(self, user_input: dict[str, Any] | None = None) -> FlowResult:
+    async def async_step_connection(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Search for the origin and destination stations by name."""
         errors: dict[str, str] = {}
         if user_input is not None:
@@ -431,7 +434,7 @@ class SwissTransportConfigFlow(ConfigFlow, domain=DOMAIN):
         )
         return self.async_show_form(step_id="connection", data_schema=schema, errors=errors)
 
-    async def async_step_connection_pick(self, user_input: dict[str, Any] | None = None) -> FlowResult:
+    async def async_step_connection_pick(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Pick the exact origin and destination, plus the number of connections."""
         if user_input is not None:
             frm = self._results.get(user_input[CONF_FROM_ID])
@@ -482,7 +485,7 @@ class SwissTransportOptionsFlow(OptionsFlow):
     """Adjust the number of results (and, for a station board, the transport
     types shown and the real-time token)."""
 
-    async def async_step_init(self, user_input: dict[str, Any] | None = None) -> FlowResult:
+    async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         is_connection = self.config_entry.data.get(CONF_ENTRY_TYPE) == ENTRY_TYPE_CONNECTION
         data = self.config_entry.data
         options = self.config_entry.options
@@ -517,7 +520,7 @@ class SwissTransportOptionsFlow(OptionsFlow):
         default_limit = int(
             options.get(CONF_LIMIT, data.get(CONF_LIMIT, DEFAULT_CONNECTION_LIMIT if is_connection else DEFAULT_LIMIT))
         )
-        fields: dict = {}
+        fields: dict[Any, Any] = {}
         if is_connection:
             fields[vol.Optional(CONF_LIMIT, default=default_limit)] = NumberSelector(
                 NumberSelectorConfig(min=1, max=MAX_CONNECTION_LIMIT, step=1, mode=NumberSelectorMode.BOX)

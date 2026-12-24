@@ -13,7 +13,7 @@ version the module still imports, but offers no triggers.
 """
 from __future__ import annotations
 
-import voluptuous as vol
+from typing import TYPE_CHECKING, Any
 
 from homeassistant.components.sensor import DOMAIN as SENSOR_DOMAIN, SensorDeviceClass
 from homeassistant.const import CONF_FOR, CONF_OPTIONS, CONF_TARGET, STATE_UNAVAILABLE, STATE_UNKNOWN
@@ -21,6 +21,14 @@ from homeassistant.core import HomeAssistant, State
 from homeassistant.helpers import config_validation as cv, entity_registry as er
 
 from .const import DOMAIN
+
+try:  # Home Assistant 2026.10 and newer validate with probatio
+    import probatio as vol
+except ImportError:  # pragma: no cover - older Home Assistant
+    import voluptuous as vol  # type: ignore[no-redef]
+
+if TYPE_CHECKING:
+    from homeassistant.helpers.trigger import NotTriggeredReasonReporter, TriggerConfig
 
 CONF_MINIMUM_DELAY = "minimum_delay"
 
@@ -35,7 +43,7 @@ try:
         Trigger,
     )
 except ImportError:  # Home Assistant before 2026.10: no trigger platform API
-    TRIGGERS: dict = {}
+    TRIGGERS: dict[str, type[Trigger]] = {}
 else:
     BOARD_DOMAIN_SPECS = {SENSOR_DOMAIN: DomainSpec(device_class=SensorDeviceClass.TIMESTAMP)}
 
@@ -62,7 +70,7 @@ else:
             and entry.platform == DOMAIN
         }
 
-    def _next_item(state: State) -> dict | None:
+    def _next_item(state: State) -> dict[str, Any] | None:
         """The next departure of a board, or the next connection of a route."""
         items = state.attributes.get("departures") or state.attributes.get("connections") or []
         return items[0] if items else None
@@ -87,7 +95,7 @@ else:
         _domain_specs = BOARD_DOMAIN_SPECS
         _excluded_from_states = frozenset()
 
-        def __init__(self, hass: HomeAssistant, config) -> None:
+        def __init__(self, hass: HomeAssistant, config: TriggerConfig) -> None:
             super().__init__(hass, config)
             self._last_match: dict[str, bool] = {}
             self._previous_match: dict[str, bool | None] = {}
@@ -98,7 +106,7 @@ else:
         def _matches(self, state: State) -> bool:
             raise NotImplementedError
 
-        def is_valid_state(self, state: State, report_not_triggered) -> bool:
+        def is_valid_state(self, state: State, report_not_triggered: NotTriggeredReasonReporter) -> bool:
             matches = self._matches(state)
             self._previous_match[state.entity_id] = self._last_match.get(state.entity_id)
             self._last_match[state.entity_id] = matches
@@ -117,7 +125,7 @@ else:
 
         _schema = DELAY_SCHEMA
 
-        def __init__(self, hass: HomeAssistant, config) -> None:
+        def __init__(self, hass: HomeAssistant, config: TriggerConfig) -> None:
             super().__init__(hass, config)
             self._minimum = int(self._options.get(CONF_MINIMUM_DELAY) or 5)
 
@@ -132,7 +140,7 @@ else:
         def _matches(self, state: State) -> bool:
             return bool(state.attributes.get("alerts"))
 
-    def _journey(state: State) -> tuple:
+    def _journey(state: State) -> tuple[Any, ...]:
         """What tells the next departure (or connection) from another one."""
         item = _next_item(state) or {}
         return (item.get("departure_ts"), item.get("line"), item.get("to"), tuple(item.get("products") or ()))
@@ -165,7 +173,7 @@ else:
 
         _flag = "platform_changed"
 
-    TRIGGERS: dict[str, type[Trigger]] = {
+    TRIGGERS = {
         "departure_delayed": _DepartureDelayed,
         "departure_cancelled": _DepartureCancelled,
         "platform_changed": _PlatformChanged,
@@ -173,6 +181,6 @@ else:
     }
 
 
-async def async_get_triggers(hass: HomeAssistant) -> dict:
+async def async_get_triggers(hass: HomeAssistant) -> dict[str, type[Trigger]]:
     """Return the triggers of this integration."""
     return TRIGGERS

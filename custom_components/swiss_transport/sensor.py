@@ -3,6 +3,7 @@ full list of upcoming departures for the station."""
 from __future__ import annotations
 
 from datetime import datetime, timezone
+from typing import Any
 
 from homeassistant.components.sensor import SensorDeviceClass, SensorEntity
 from homeassistant.config_entries import ConfigEntry
@@ -55,6 +56,7 @@ async def async_setup_entry(
     hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback
 ) -> None:
     coordinator = entry.runtime_data
+    sensor: SwissConnectionSensor | SwissTransportDeparturesSensor
     if entry.data.get(CONF_ENTRY_TYPE) == ENTRY_TYPE_CONNECTION:
         sensor = SwissConnectionSensor(hass, coordinator, entry)
     else:
@@ -70,7 +72,7 @@ def _configured_limit(entry: ConfigEntry) -> int:
 def _line_label(entry: ConfigEntry) -> str:
     """How train lines are named; the cards name them the same way when they
     read the timetable for another time themselves."""
-    return entry.options.get(CONF_LINE_LABEL, DEFAULT_LINE_LABEL)
+    return str(entry.options.get(CONF_LINE_LABEL, DEFAULT_LINE_LABEL))
 
 
 class SwissTransportDeparturesSensor(CoordinatorEntity[SwissTransportCoordinator], SensorEntity):
@@ -105,7 +107,7 @@ class SwissTransportDeparturesSensor(CoordinatorEntity[SwissTransportCoordinator
         self.entity_id = _suggested_entity_id(entry, name)
 
     @property
-    def native_value(self):
+    def native_value(self) -> datetime | None:
         deps = (self.coordinator.data or {}).get("departures") or []
         if not deps:
             return None
@@ -113,7 +115,7 @@ class SwissTransportDeparturesSensor(CoordinatorEntity[SwissTransportCoordinator
         return datetime.fromtimestamp(deps[0]["departure_ts"], tz=timezone.utc)
 
     @property
-    def extra_state_attributes(self):
+    def extra_state_attributes(self) -> dict[str, Any]:
         data = self.coordinator.data or {}
         deps = data.get("departures") or []
         return {
@@ -167,14 +169,14 @@ class SwissConnectionSensor(CoordinatorEntity[SwissConnectionCoordinator], Senso
         self.entity_id = _suggested_entity_id(entry, frm, to)
 
     @property
-    def native_value(self):
+    def native_value(self) -> datetime | None:
         cons = (self.coordinator.data or {}).get("connections") or []
         if not cons:
             return None
         return datetime.fromtimestamp(cons[0]["departure_ts"], tz=timezone.utc)
 
     @property
-    def extra_state_attributes(self):
+    def extra_state_attributes(self) -> dict[str, Any]:
         data = self.coordinator.data or {}
         cons = data.get("connections") or []
         return {
