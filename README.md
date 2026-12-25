@@ -30,6 +30,7 @@ Both come with a bundled Lovelace card styled like a station departure board, pl
 - **One side of the street**: at a tram or bus stop, a board of only the lines and directions you take
 - **Browse the timetable**: every board switches from live to any date and time, or to an arrivals board
 - **For automations**: four triggers, two conditions, two blueprints and two actions, no templates needed
+- **Ask your voice assistant**: with a language model behind it, it answers timetable questions for any stop in Switzerland ([how it works](https://github.com/prusuino/ha_swiss_transport#voice-assistant))
 - **A dashboard without building one**: the bundled strategy lays out your boards and connections by itself
 
 ![A departures dashboard: two departure boards with line colours, occupancy, delays and a disruption banner, and a saved connection with its changes](docs/dashboard-example.png)
