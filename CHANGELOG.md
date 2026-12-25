@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.22.0 — 2026-12-25
+
+- **New: ask your voice assistant about any stop.** "When does the next train to Bern leave?", "How do I get from Olten to Chur by nine tomorrow?" If your assistant uses a language model with access to Assist, it now has two tools for the Swiss timetable: departures at any stop and connections between any two stops, now or at a given time, with delay, platform, changes and cancellations. Nothing to set up; it needs Home Assistant 2026.10 or newer. Home Assistant's built-in assistant without a language model does not use them.
+- The names of your own stops and routes are given to the language model only where you have exposed their sensor to the assistant.
+
 ## 1.21.3 — 2026-12-25
 
 - **Fixed: a new real-time token entered under *Reconfigure* was ignored** when a token was already stored; the old one stayed in use. It now replaces the old one on every board and connection, as it does under *Configure*. The same goes for a new token entered while adding a station.

@@ -161,6 +161,21 @@ script:
 
 Every lookup is a request to the free API, which throttles a client that asks too often. While it does, the action raises an error instead of returning stale data.
 
+## Voice assistant
+
+If your voice assistant uses a language model (one of Home Assistant's conversation integrations for cloud or local models, with **Assist** selected under *Control Home Assistant*), it can look up the Swiss timetable by itself, from Home Assistant 2026.10 on. There is nothing to configure. Ask for example:
+
+- "When does the next train to Bern leave from Olten?"
+- "How do I get from Zürich HB to Chur by nine tomorrow morning?"
+- "Is the 17:02 to Luzern on time, and from which platform?"
+
+It works for every stop in Switzerland, not only for the ones you have set up. Good to know:
+
+- **Your own stops.** If you expose the sensor of a board or a route to the assistant (**Settings → Voice assistants → Expose**), the language model is told its name, so "when is my next bus?" works. Without that, the names of your stops are not passed on. What you ask, and the answer of the timetable, always go to the model you have chosen.
+- **Only reading.** The two tools read the public timetable and change nothing.
+- **Not without a language model.** Home Assistant's built-in assistant only understands fixed sentences and does not use these tools.
+- Every question is a request to the free timetable service, like the [actions](https://github.com/prusuino/ha_swiss_transport#actions-for-scripts-automations-and-assist) above.
+
 ## Automations
 
 ### Blueprint: remind me before the next departure

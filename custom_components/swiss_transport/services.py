@@ -28,7 +28,14 @@ try:  # Home Assistant 2026.10 and newer validate with probatio
 except ImportError:  # pragma: no cover - older Home Assistant
     import voluptuous as vol  # type: ignore[no-redef]
 
-from .const import DEFAULT_CONNECTION_LIMIT, DEFAULT_LIMIT, DOMAIN, MAX_CONNECTION_LIMIT, TRANSPORT_TYPES
+from .const import (
+    DEFAULT_CONNECTION_LIMIT,
+    DEFAULT_LIMIT,
+    DEFAULT_LINE_LABEL,
+    DOMAIN,
+    MAX_CONNECTION_LIMIT,
+    TRANSPORT_TYPES,
+)
 from .coordinator import async_fetch_connections, async_fetch_stationboard, async_search_stations
 
 SERVICE_GET_DEPARTURES = "get_departures"
@@ -100,13 +107,18 @@ def _raise_for_api(err: Exception) -> NoReturn:
     raise HomeAssistantError(translation_domain=DOMAIN, translation_key="api_unreachable") from err
 
 
-async def _get_departures(call: ServiceCall) -> ServiceResponse:
-    hass = call.hass
-    station = await _resolve_station(hass, call.data[ATTR_STATION])
+async def async_departures(
+    hass: HomeAssistant,
+    stop: str,
+    limit: int,
+    transportations: list[str] | None,
+    when: datetime | None = None,
+    line_label: str = DEFAULT_LINE_LABEL,
+) -> dict[str, Any]:
+    """The next departures at a stop, now or from `when` (Swiss local time) on."""
+    station = await _resolve_station(hass, stop)
     try:
-        board = await async_fetch_stationboard(
-            hass, station["id"], call.data[ATTR_LIMIT], call.data.get(ATTR_TRANSPORTATIONS)
-        )
+        board = await async_fetch_stationboard(hass, station["id"], limit, transportations, line_label, when)
     except (aiohttp.ClientError, asyncio.TimeoutError) as err:
         _raise_for_api(err)
     now = time.time()
@@ -134,13 +146,20 @@ async def _get_departures(call: ServiceCall) -> ServiceResponse:
     }
 
 
-async def _get_connections(call: ServiceCall) -> ServiceResponse:
-    hass = call.hass
-    frm, to = await asyncio.gather(
-        _resolve_station(hass, call.data[ATTR_FROM]), _resolve_station(hass, call.data[ATTR_TO])
-    )
+async def async_connections(
+    hass: HomeAssistant,
+    start: str,
+    destination: str,
+    limit: int,
+    when: datetime | None = None,
+    arrive_by: bool = False,
+) -> dict[str, Any]:
+    """The next connections between two stops, now or around `when` (Swiss local time)."""
+    frm, to = await asyncio.gather(_resolve_station(hass, start), _resolve_station(hass, destination))
     try:
-        result = await async_fetch_connections(hass, frm["id"], to["id"], call.data[ATTR_LIMIT])
+        result = await async_fetch_connections(
+            hass, frm["id"], to["id"], limit, when=when, arrive_by=arrive_by
+        )
     except (aiohttp.ClientError, asyncio.TimeoutError) as err:
         _raise_for_api(err)
     now = time.time()
@@ -166,6 +185,18 @@ async def _get_connections(call: ServiceCall) -> ServiceResponse:
         "to_name": result["to_name"] or to["name"],
         "connections": connections,
     }
+
+
+async def _get_departures(call: ServiceCall) -> ServiceResponse:
+    return await async_departures(
+        call.hass, call.data[ATTR_STATION], call.data[ATTR_LIMIT], call.data.get(ATTR_TRANSPORTATIONS)
+    )
+
+
+async def _get_connections(call: ServiceCall) -> ServiceResponse:
+    return await async_connections(
+        call.hass, call.data[ATTR_FROM], call.data[ATTR_TO], call.data[ATTR_LIMIT]
+    )
 
 
 def async_register_services(hass: HomeAssistant) -> None:

@@ -214,8 +214,10 @@ async def async_fetch_stationboard(
     limit: int,
     transportations: list[str] | None,
     line_label: str = DEFAULT_LINE_LABEL,
+    when: datetime | None = None,
 ) -> dict[str, Any]:
-    """Fetch the stationboard for one station."""
+    """Fetch the stationboard for one station, from now or from `when`
+    (Swiss local time) on."""
     session = async_get_clientsession(hass)
     # showCancelled keeps cancelled journeys on the board, each row then
     # carries `cancelled`; without it they are silently left out.
@@ -223,6 +225,8 @@ async def async_fetch_stationboard(
     if transportations:
         # The API accepts the parameter repeated once per type.
         params["transportations"] = transportations
+    if when is not None:
+        params["datetime"] = when.strftime("%Y-%m-%d %H:%M")
     data = await _async_get_board(session, params)
     departures = _parse_board(data, line_label)
 
@@ -683,10 +687,18 @@ async def async_fetch_connections(
     to_id: str,
     limit: int,
     line_label: str = DEFAULT_LINE_LABEL,
+    when: datetime | None = None,
+    arrive_by: bool = False,
 ) -> dict[str, Any]:
-    """Fetch upcoming connections between two stations."""
+    """Fetch connections between two stations: upcoming ones, or those that
+    leave from (with `arrive_by`: arrive until) `when`, Swiss local time."""
     session = async_get_clientsession(hass)
     params = {"from": from_id, "to": to_id, "limit": str(limit)}
+    if when is not None:
+        params["date"] = when.strftime("%Y-%m-%d")
+        params["time"] = when.strftime("%H:%M")
+        if arrive_by:
+            params["isArrivalTime"] = "1"
     async with session.get(
         f"{API_BASE}/connections", params=params, timeout=ClientTimeout(total=FETCH_TIMEOUT_SECONDS)
     ) as resp:
