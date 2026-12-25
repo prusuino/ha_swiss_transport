@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.22.1 — 2026-12-25
+
+- **Fixed: the language model could mistake the day** when a voice assistant was asked about "tomorrow" or a weekday. It is now told today's date with the timetable tools.
+
 ## 1.22.0 — 2026-12-25
 
 - **New: ask your voice assistant about any stop.** "When does the next train to Bern leave?", "How do I get from Olten to Chur by nine tomorrow?" If your assistant uses a language model with access to Assist, it now has two tools for the Swiss timetable: departures at any stop and connections between any two stops, now or at a given time, with delay, platform, changes and cancellations. Nothing to set up; it needs Home Assistant 2026.10 or newer. Home Assistant's built-in assistant without a language model does not use them.

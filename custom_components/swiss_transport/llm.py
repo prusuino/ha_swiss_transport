@@ -228,7 +228,8 @@ def async_get_tools(hass: HomeAssistant, llm_context: LLMContext, api_id: str) -
     if api_id != LLM_API_ASSIST or not hass.config_entries.async_loaded_entries(DOMAIN):
         return None
     stops, routes = _exposed_names(hass, llm_context.assistant)
-    prompt = PROMPT
+    today = dt_util.now()
+    prompt = f"{PROMPT} Today is {today:%A}, {today:%Y-%m-%d}."
     if stops:
         prompt += f" The user's own stops: {'; '.join(stops)}."
     if routes:

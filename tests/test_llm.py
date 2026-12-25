@@ -37,6 +37,7 @@ CONNECTIONS = "swiss_transport__get_connections"
 
 @pytest.fixture
 async def assist(hass: HomeAssistant, api: FakeApi) -> FakeApi:
+    await hass.config.async_set_time_zone("Europe/Zurich")
     for component in ("homeassistant", "llm"):
         assert await async_setup_component(hass, component, {})
     return api
@@ -86,6 +87,7 @@ async def test_own_stops_are_named_only_where_they_are_exposed(hass: HomeAssista
         async_expose_entity(hass, "conversation", entity, False)
     prompt = (await _instance(hass)).api_prompt
     assert "swiss_transport tools" in prompt and "Bern" not in prompt
+    assert "Today is Monday, 2026-11-09." in prompt
 
     for entity in (BOARD_ENTITY, ROUTE_ENTITY):
         async_expose_entity(hass, "conversation", entity, True)
