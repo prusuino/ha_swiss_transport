@@ -47,8 +47,13 @@ ZURICH = {"id": "8503000", "name": "Zürich HB"}
 
 
 def _defaults(result) -> dict:
-    """The pre-filled values of a form."""
-    return {str(key): key.default() for key in result["data_schema"].schema if key.default is not vol.UNDEFINED}
+    """The pre-filled values of a form: defaults, and suggestions for the
+    fields that can be emptied."""
+    return {
+        str(key): key.default() if key.default is not vol.UNDEFINED else key.description["suggested_value"]
+        for key in result["data_schema"].schema
+        if key.default is not vol.UNDEFINED or "suggested_value" in (key.description or {})
+    }
 
 
 async def _start(hass: HomeAssistant, mode: str):
@@ -262,8 +267,8 @@ async def test_same_stop_keeps_its_directions(hass: HomeAssistant, api: FakeApi)
     assert entry.options == {"directions": ["6|H"]}
 
 
-@pytest.mark.parametrize("new", ["new-token", ""])
-async def test_reconfigure_replaces_the_token_everywhere(hass: HomeAssistant, api: FakeApi, new: str) -> None:
+@pytest.mark.parametrize("new", ["new-token", "", None])  # None: Home Assistant leaves an emptied field out
+async def test_reconfigure_replaces_the_token_everywhere(hass: HomeAssistant, api: FakeApi, new: str | None) -> None:
     entry = add_board(hass, options={CONF_OJP_TOKEN: "old-token", "line_label": "full"})
     legacy = add_board(hass, entry_id="board0002", station=THUN, **{CONF_OJP_TOKEN: "old-token"})
     route = add_connection(hass, options={CONF_OJP_TOKEN: "old-token", CONF_LIMIT: 4})
@@ -271,12 +276,12 @@ async def test_reconfigure_replaces_the_token_everywhere(hass: HomeAssistant, ap
     result = await hass.config_entries.flow.async_configure(result["flow_id"], {"query": "Bern"})
     assert _defaults(result)[CONF_OJP_TOKEN] == "old-token"
     result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], {CONF_STATION_ID: "8507000", CONF_LIMIT: 5, "transportations": [], CONF_OJP_TOKEN: new}
+        result["flow_id"], {CONF_STATION_ID: "8507000", CONF_LIMIT: 5, "transportations": [], **({} if new is None else {CONF_OJP_TOKEN: new})}
     )
     assert result["reason"] == "reconfigure_successful"
     await hass.async_block_till_done()
     for each in (entry, legacy, route):
-        assert each.options.get(CONF_OJP_TOKEN, "") == new
+        assert each.options.get(CONF_OJP_TOKEN, "") == (new or "")
         assert CONF_OJP_TOKEN not in each.data
     assert entry.options["line_label"] == "full"
     assert route.options[CONF_LIMIT] == 4

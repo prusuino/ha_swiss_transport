@@ -415,8 +415,12 @@ class SwissTransportConfigFlow(ConfigFlow, domain=DOMAIN):
                 vol.Optional(CONF_LIMIT, default=int(self._default(CONF_LIMIT, DEFAULT_LIMIT))): _limit_selector(),
                 vol.Optional(CONF_TRANSPORTATIONS, default=list(self._default(CONF_TRANSPORTATIONS, None) or [])): _transport_selector(self.hass),
                 # Pre-filled with the token already configured elsewhere so a
-                # new station inherits it without re-entering.
-                vol.Optional(CONF_OJP_TOKEN, default=_effective_token(self.hass)): _token_selector(),
+                # new station inherits it without re-entering. A suggestion, not
+                # a default: Home Assistant leaves an emptied field out of the
+                # answer, and a default would bring the old token back.
+                vol.Optional(
+                    CONF_OJP_TOKEN, description={"suggested_value": _effective_token(self.hass)}
+                ): _token_selector(),
             }
         )
         return self.async_show_form(step_id="pick", data_schema=schema, errors=errors)
@@ -547,8 +551,9 @@ class SwissTransportOptionsFlow(OptionsFlow):
                     default=list(options.get(CONF_TRANSPORTATIONS, data.get(CONF_TRANSPORTATIONS) or [])),
                 )
             ] = _transport_selector(self.hass)
+            # A suggestion as well, so that an emptied field removes the token.
             fields[
-                vol.Optional(CONF_OJP_TOKEN, default=_effective_token(self.hass))
+                vol.Optional(CONF_OJP_TOKEN, description={"suggested_value": _effective_token(self.hass)})
             ] = _token_selector()
             # Only these lines and directions: offered once a token is there
             # (the direction comes from the real-time source).

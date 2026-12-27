@@ -37,8 +37,13 @@ from .common import (
 
 
 def _defaults(result) -> dict:
-    """The pre-filled values of a form."""
-    return {str(key): key.default() for key in result["data_schema"].schema if key.default is not vol.UNDEFINED}
+    """The pre-filled values of a form: defaults, and suggestions for the
+    fields that can be emptied."""
+    return {
+        str(key): key.default() if key.default is not vol.UNDEFINED else key.description["suggested_value"]
+        for key in result["data_schema"].schema
+        if key.default is not vol.UNDEFINED or "suggested_value" in (key.description or {})
+    }
 
 
 async def _open(hass: HomeAssistant, entry):
@@ -308,3 +313,12 @@ async def test_no_choice_of_directions_without_a_token(hass: HomeAssistant, api:
     with_token = add_board(hass, entry_id="board0002", station=THUN, options={CONF_OJP_TOKEN: "made-up-token"})
     assert _choices(await _open(hass, with_token)) == {}
 
+
+async def test_a_token_field_left_out_removes_the_token(hass: HomeAssistant, api: FakeApi) -> None:
+    """Home Assistant leaves an emptied optional field out of the answer."""
+    entry = add_board(hass, options={CONF_OJP_TOKEN: "made-up-token", CONF_LIMIT: 5})
+    result = await _open(hass, entry)
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {CONF_LIMIT: 5, "transportations": []})
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    await hass.async_block_till_done()
+    assert CONF_OJP_TOKEN not in entry.options

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Fixed: the real-time token could not be removed by emptying the field.** Home Assistant leaves an emptied field out of the answer, and the dialog put the old text back.
+
 ## 1.22.1 — 2026-12-25
 
 - **Fixed: the language model could mistake the day** when a voice assistant was asked about "tomorrow" or a weekday. It is now told today's date with the timetable tools.
