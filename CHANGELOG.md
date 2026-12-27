@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Fixed: a failed request wrote the stops of a board or a connection into the log**, and into the message at the entry. aiohttp puts the whole address of a request into some of its messages; now only what went wrong is said.
+
 ## 1.22.2 — 2026-12-27
 
 - **Fixed: the real-time token could not be removed by emptying the field.** Home Assistant leaves an emptied field out of the answer, and the dialog put the old text back.

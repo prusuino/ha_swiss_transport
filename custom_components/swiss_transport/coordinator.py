@@ -12,7 +12,7 @@ from collections.abc import Callable
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
-from aiohttp import ClientSession, ClientTimeout
+from aiohttp import ClientResponseError, ClientSession, ClientTimeout
 
 from homeassistant.config_entries import ConfigEntry, ConfigEntryState
 from homeassistant.core import HomeAssistant, callback
@@ -781,13 +781,25 @@ def _resolve_ojp_token(hass: HomeAssistant, entry: ConfigEntry) -> str | None:
     return None
 
 
+def describe_error(err: BaseException) -> str:
+    """What went wrong with a request, in a few words. Not str(err): aiohttp
+    writes the address of the request into some of its messages, and that
+    holds the stops of the entry, which has no business in a log."""
+    if isinstance(err, ClientResponseError):
+        return f"HTTP {err.status} {err.message or ''}".rstrip()
+    if isinstance(err, TimeoutError):
+        return "timeout"
+    return str(err) or type(err).__name__
+
+
 def _update_failed(host: str, err: Exception) -> UpdateFailed:
     """A failed refresh: the plain message for the log, the key for the translated one."""
+    reason = describe_error(err)
     return UpdateFailed(
-        f"{host} unreachable: {err}",
+        f"{host} unreachable: {reason}",
         translation_domain=DOMAIN,
         translation_key="update_failed",
-        translation_placeholders={"host": host, "error": str(err)},
+        translation_placeholders={"host": host, "error": reason},
     )
 
 
