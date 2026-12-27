@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.22.3 — 2026-12-27
 
 - **Fixed: a failed request wrote the stops of a board or a connection into the log**, and into the message at the entry. aiohttp puts the whole address of a request into some of its messages; now only what went wrong is said.
 
