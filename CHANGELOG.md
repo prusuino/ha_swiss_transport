@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.22.2 — 2026-12-27
 
 - **Fixed: the real-time token could not be removed by emptying the field.** Home Assistant leaves an emptied field out of the answer, and the dialog put the old text back.
 
