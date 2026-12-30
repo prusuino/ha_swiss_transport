@@ -34,3 +34,4 @@ jobs:
         run: |
           node tests/frontend/connection-card.test.mjs
           node tests/frontend/multi-stop-card.test.mjs
+          node tests/frontend/refresh.test.mjs

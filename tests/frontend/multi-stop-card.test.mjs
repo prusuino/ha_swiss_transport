@@ -13,7 +13,15 @@ import { readFileSync } from "node:fs";
 const defined = {};
 class ElementShim {
   attachShadow() {
-    this.shadowRoot = { innerHTML: "", addEventListener() {} };
+    // The card writes into a <style> and an <ha-card> that stay in place.
+    const style = { textContent: "" };
+    const body = { innerHTML: "" };
+    this.shadowRoot = {
+      querySelector: (sel) => ({ style, "ha-card": body })[sel] || null,
+      get innerHTML() { return style.textContent + body.innerHTML; },
+      set innerHTML(v) {},
+      addEventListener() {},
+    };
     return this.shadowRoot;
   }
 }

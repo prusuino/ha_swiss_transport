@@ -545,12 +545,45 @@ function limitHintText(hass, config, countAttr, lang) {
   return (LIMIT_HINT[lang] || LIMIT_HINT.en).replace("{n}", fetched);
 }
 
+/* Writes a card's content. The <ha-card> stays in place and only what is in
+ * it is replaced, and only when it differs: a new <ha-card> has no height
+ * until it has rendered itself, the page would be shorter for that moment and
+ * the browser would lose its scroll position. Returns whether anything was
+ * replaced. */
+function paint(card, css, html) {
+  if (!card._frame) {
+    card._root.innerHTML = "<style></style><ha-card></ha-card>";
+    card._frame = { style: card._root.querySelector("style"), body: card._root.querySelector("ha-card") };
+  }
+  const frame = card._frame;
+  if (frame.css !== css) {
+    frame.style.textContent = css;
+    frame.css = css;
+  }
+  if (frame.html === html) return false;
+  frame.body.innerHTML = html;
+  frame.html = html;
+  return true;
+}
+
+/* Home Assistant hands over a new `hass` with every state change of any
+ * entity. Whether one of these entities, the language or the theme is
+ * another one than at the last call. */
+function inputsChanged(card, entityIds) {
+  const hass = card._hass;
+  const now = [hass.language, isDarkTheme(card), ...entityIds.map((id) => id && hass.states[id])];
+  const before = card._inputs;
+  card._inputs = now;
+  return !before || before.length !== now.length || now.some((v, i) => v !== before[i]);
+}
+
 class SwissTransportCard extends HTMLElement {
   setConfig(config) {
     if (!config.entity) {
       throw new Error("swiss-transport-card: 'entity' is required");
     }
     this._config = config;
+    this._inputs = null; // the next hass renders
     if (!this._root) this._root = this.attachShadow({ mode: "open" });
   }
 
@@ -564,12 +597,18 @@ class SwissTransportCard extends HTMLElement {
         this._render();
       });
     }
-    this._render();
+    if (inputsChanged(this, this._entityIds())) this._render();
+  }
+
+  /* The entities the content comes from. */
+  _entityIds() {
+    return [this._config.entity, this._config.mode_entity, this._config.datetime_entity];
   }
 
   connectedCallback() {
     // Keep the clock and countdown fresh even when no state changes arrive.
     this._timer = setInterval(() => this._render(), 30000);
+    this._render();
   }
 
   _mode() {
@@ -865,8 +904,7 @@ class SwissTransportCard extends HTMLElement {
           }</div>`
         : "";
 
-    this._root.innerHTML = `
-      <style>
+    paint(this, `
         .wrap { padding: 10px 14px 12px; }
         ${HEAD_CSS}
         .title {
@@ -951,8 +989,7 @@ class SwissTransportCard extends HTMLElement {
         .ttbar ha-icon { --mdc-icon-size: 18px; color: var(--info-color, #2979ff); flex: none; }
         .empty { padding: 14px 0; color: var(--secondary-text-color); text-align: center; }
         .limit-hint { padding: 8px 0 2px; font-size: 0.8em; color: var(--secondary-text-color); text-align: center; }
-      </style>
-      <ha-card>
+      `, `
         <div class="wrap">
           ${this._config.show_clock === false ? "" : `<div class="clockbar">
             <span class="date">${this._escape(now.date)}</span>
@@ -970,7 +1007,7 @@ class SwissTransportCard extends HTMLElement {
           ${rows ? `<div class="board" style="${cols}">${header}${rows}</div>` : `<div class="empty">${emptyWord[lang] || emptyWord.en}</div>`}
           ${limitHint ? `<div class="limit-hint">${this._escape(limitHint)}</div>` : ""}
         </div>
-      </ha-card>`;
+      `);
   }
 
   _escape(s) {
@@ -1185,6 +1222,7 @@ class SwissTransportConnectionCard extends HTMLElement {
   setConfig(config) {
     if (!config.entity) throw new Error("swiss-transport-connection-card: 'entity' is required");
     this._config = config;
+    this._inputs = null; // the next hass renders
     if (!this._root) this._root = this.attachShadow({ mode: "open" });
   }
 
@@ -1198,11 +1236,17 @@ class SwissTransportConnectionCard extends HTMLElement {
         this._render();
       });
     }
-    this._render();
+    if (inputsChanged(this, this._entityIds())) this._render();
+  }
+
+  /* The entities the content comes from. */
+  _entityIds() {
+    return [this._config.entity, this._config.mode_entity, this._config.datetime_entity];
   }
 
   connectedCallback() {
     this._timer = setInterval(() => this._render(), 30000);
+    this._render();
   }
 
   disconnectedCallback() {
@@ -1465,8 +1509,7 @@ class SwissTransportConnectionCard extends HTMLElement {
       })
       .join("");
 
-    this._root.innerHTML = `
-      <style>
+    paint(this, `
         .wrap { padding: 10px 14px 12px; }
         ${HEAD_CSS}
         .headrow { margin-bottom: 8px; }
@@ -1542,8 +1585,7 @@ class SwissTransportConnectionCard extends HTMLElement {
           color: var(--warning-color, #ffa726); border: 1px solid currentColor; white-space: nowrap;
           margin-left: auto;
         }
-      </style>
-      <ha-card>
+      `, `
         <div class="wrap">
           ${this._config.show_clock === false ? "" : `<div class="clockbar">
             <span class="date">${this._escape(now.date)}</span>
@@ -1558,7 +1600,7 @@ class SwissTransportConnectionCard extends HTMLElement {
           ${rows ? `<div class="board" style="${cCols}">${header}${rows}</div>` : `<div class="empty">${emptyWord[lang] || emptyWord.en}</div>`}
           ${limitHint ? `<div class="limit-hint">${this._escape(limitHint)}</div>` : ""}
         </div>
-      </ha-card>`;
+      `);
   }
 
   _escape(s) {
@@ -1719,8 +1761,12 @@ class SwissTransportBoardCard extends HTMLElement {
         connection ? "swiss-transport-connection-card" : "swiss-transport-card"
       );
       this._root.replaceChildren(this._card);
+      this._cardConfig = null;
     }
-    this._card.setConfig(this._config);
+    if (this._cardConfig !== this._config) {
+      this._cardConfig = this._config;
+      this._card.setConfig(this._config);
+    }
     this._card.hass = this._hass;
   }
 }
@@ -1856,6 +1902,7 @@ class SwissTransportMultiStopCard extends SwissTransportCard {
     this._stopCfg = stops;
     // The inherited code reads `entity`; it points at the first stop.
     this._config = { ...config, entity: stops[0].entity };
+    this._inputs = null; // the next hass renders
     if (!this._root) this._root = this.attachShadow({ mode: "open" });
   }
 
@@ -1869,6 +1916,10 @@ class SwissTransportMultiStopCard extends SwissTransportCard {
       .filter((x) => x.startsWith("sensor.swiss_transport_") && isStationSensor(states[x]))
       .slice(0, 2);
     return { entities: found };
+  }
+
+  _entityIds() {
+    return [...this._stopCfg.map((s) => s.entity), this._config.mode_entity, this._config.datetime_entity];
   }
 
   /* The configured stops whose sensor is a station board, with their
@@ -2265,8 +2316,7 @@ class SwissTransportControlsCard extends HTMLElement {
     const inputVal = `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
     const pill = (m, txt) => `<button class="pill${mode === m ? " active" : ""}" data-m="${m}">${this._escape(txt)}</button>`;
 
-    this._root.innerHTML = `
-      <style>
+    const isNew = paint(this, `
         ha-card { padding: 8px 12px; }
         .bar { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; justify-content: space-between; }
         .pills { display: inline-flex; background: var(--divider-color, rgba(127,127,127,.18)); border-radius: 999px; padding: 3px; }
@@ -2288,8 +2338,7 @@ class SwissTransportControlsCard extends HTMLElement {
           background: var(--divider-color, rgba(127,127,127,.14));
           border: none; border-radius: 8px; padding: 6px 10px; color-scheme: light dark;
         }
-      </style>
-      <ha-card>
+      `, `
         <div class="bar">
           <div class="pills">
             ${pill("live", CTRL_LIVE[lang] || "Live")}
@@ -2302,15 +2351,20 @@ class SwissTransportControlsCard extends HTMLElement {
             <button class="nav" data-step="30" title="+30 min"><ha-icon icon="mdi:chevron-right"></ha-icon></button>
           </div>
         </div>
-      </ha-card>`;
+      `);
 
+    const inp = this._root.querySelector("input");
+    if (!isNew) {
+      // The markup is the same, but the picker may still show a time that was not taken over.
+      if (inp && inp.value !== inputVal) inp.value = inputVal;
+      return;
+    }
     this._root.querySelectorAll(".pill").forEach((b) => {
       b.onclick = () => this._setMode(b.dataset.m);
     });
     this._root.querySelectorAll(".nav").forEach((b) => {
       b.onclick = () => this._step(parseInt(b.dataset.step, 10));
     });
-    const inp = this._root.querySelector("input");
     if (inp) {
       inp.onchange = () => {
         if (inp.value) this._setTime(new Date(inp.value));

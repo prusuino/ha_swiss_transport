@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Fixed: the dashboard jumped back to the top while scrolling** ([#10](https://github.com/prusuino/ha_swiss_transport/issues/10), reported by @schmidi198). Every state change of any entity rebuilt all cards, and for a moment they had no height. The cards now stay in place, and their content is written only when it changes. This concerns all cards of the integration.
+
 ## 1.22.3 — 2026-12-27
 
 - **Fixed: a failed request wrote the stops of a board or a connection into the log**, and into the message at the entry. aiohttp puts the whole address of a request into some of its messages; now only what went wrong is said.
