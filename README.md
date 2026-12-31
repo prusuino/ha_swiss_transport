@@ -47,7 +47,7 @@ When you add the integration you first choose a **mode** — a departure board o
 
 | Entity | Type | Description |
 |---|---|---|
-| `sensor.swiss_transport_<station>_<tag>` | Sensor | State = the next departure (timestamp). Attributes: `departures` (the full upcoming board — line, category, destination, platform, delay, operator, departure time, `cancelled`, and `occupancy` when the source forecasts it), `departure_count`, station name, **address** (reverse-geocoded), coordinates, `line_label` (how train lines are named, see the options), `realtime` (bool) and `alerts` (disruption messages, real-time only). |
+| `sensor.swiss_transport_<station>_<tag>` | Sensor | State = the next departure (timestamp). Attributes: `departures` (the full upcoming board — line, category, destination, platform, delay, operator, departure time, `cancelled`, `occupancy` when the source forecasts it, and `color` / `text_color` when the operator's line colour is known), `departure_count`, station name, **address** (reverse-geocoded), coordinates, `line_label` (how train lines are named, see the options), `realtime` (bool) and `alerts` (disruption messages, real-time only). |
 
 ### Connection (from → to)
 

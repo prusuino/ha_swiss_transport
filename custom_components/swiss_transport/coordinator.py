@@ -22,6 +22,7 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Upda
 from homeassistant.util import dt as dt_util
 
 from .issues import IssueReporter
+from .line_colors import add_line_colors, async_load_line_colors
 from .const import (
     API_BASE,
     CONF_LIMIT,
@@ -930,6 +931,7 @@ class SwissTransportCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             raise _update_failed("transport.opendata.ch", err) from err
         self.issues.clear("unreachable")
         self.update_interval = timedelta(seconds=UPDATE_INTERVAL_SECONDS)
+        add_line_colors(await async_load_line_colors(self.hass), result)
 
         # Optional real-time enrichment (opentransportdata.swiss OJP). Strictly
         # best-effort: any failure leaves the opendata.ch board untouched. A

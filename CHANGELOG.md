@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **New: the line colour is part of each departure** ([#11](https://github.com/prusuino/ha_swiss_transport/issues/11), suggested by @benchjito). In the `departures` attribute of a station board a departure now carries `color` and `text_color` (for example `#009640` and `#ffffff`), so other cards and templates can show the lines in the operators' colours, as the bundled cards do. Lines whose colour is not known have neither field.
+
 ## 1.22.4 — 2026-12-30
 
 - **Fixed: the dashboard jumped back to the top while scrolling** ([#10](https://github.com/prusuino/ha_swiss_transport/issues/10), reported by @schmidi198). Every state change of any entity rebuilt all cards, and for a moment they had no height. The cards now stay in place, and their content is written only when it changes. This concerns all cards of the integration.
