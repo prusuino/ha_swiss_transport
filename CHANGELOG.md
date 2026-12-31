@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.23.0 — 2026-12-31
 
 - **New: the line colour is part of each departure** ([#11](https://github.com/prusuino/ha_swiss_transport/issues/11), suggested by @benchjito). In the `departures` attribute of a station board a departure now carries `color` and `text_color` (for example `#009640` and `#ffffff`), so other cards and templates can show the lines in the operators' colours, as the bundled cards do. Lines whose colour is not known have neither field.
 
