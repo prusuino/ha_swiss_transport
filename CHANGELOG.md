@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.23.1 — 2027-01-01
+
+- **Fixed: the time and mode controls went away with their station.** The two shared controls belong to one of the stations; when that one was disabled, removed or reloaded, they stayed unavailable until another station was reloaded. Another loaded station now takes them over at once, with their values.
+- **Fixed: `get_departures` returns 10 departures by default,** as the description and the interface say. It returned 8. Pass `limit` for another number.
+- Fixed: the address of a stop without a street was asked for again at every update. It is now asked once, and after a failure again only some hours later. An unexpected answer to that question no longer makes the departure board unavailable.
+- Fixed: the times returned by the actions carry the time zone of Home Assistant, not that of the operating system.
+
 ## 1.23.0 — 2026-12-31
 
 - **New: the line colour is part of each departure** ([#11](https://github.com/prusuino/ha_swiss_transport/issues/11), suggested by @benchjito). In the `departures` attribute of a station board a departure now carries `color` and `text_color` (for example `#009640` and `#ffffff`), so other cards and templates can show the lines in the operators' colours, as the bundled cards do. Lines whose colour is not known have neither field.

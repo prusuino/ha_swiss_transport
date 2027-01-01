@@ -9,7 +9,8 @@ from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.typing import ConfigType
 from homeassistant.loader import async_get_integration
 
-from .const import CONF_ENTRY_TYPE, CONTROLS_OWNER, DOMAIN, ENTRY_TYPE_CONNECTION
+from .const import CONF_ENTRY_TYPE, DOMAIN, ENTRY_TYPE_CONNECTION
+from .controls import async_release_controls
 from .coordinator import SwissConnectionCoordinator, SwissTransportCoordinator, directions_store
 
 type SwissTransportConfigEntry = ConfigEntry[SwissTransportCoordinator | SwissConnectionCoordinator]
@@ -20,7 +21,7 @@ from .services import async_register_services
 _LOGGER = logging.getLogger(__name__)
 
 # datetime + select provide the single, dashboard-wide time/mode controls;
-# their platforms create one entity each (guarded by CONTROLS_OWNER).
+# one entry creates them, see controls.py.
 PLATFORMS = ["sensor", "datetime", "select"]
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
@@ -62,10 +63,9 @@ async def async_unload_entry(hass: HomeAssistant, entry: SwissTransportConfigEnt
     unloaded = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     if unloaded:
         async_clear_entry_issues(hass, entry.entry_id)
-        # If this entry owned the shared controls, release ownership so another
-        # entry recreates them on its next reload / the next restart.
-        if hass.data.get(CONTROLS_OWNER) == entry.entry_id:
-            hass.data.pop(CONTROLS_OWNER, None)
+        # If this entry owned the shared controls, another loaded entry takes
+        # them over.
+        async_release_controls(hass, entry.entry_id)
     return unloaded
 
 

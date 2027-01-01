@@ -4,16 +4,22 @@ stop, an unreachable API and one that throttles."""
 from __future__ import annotations
 
 from datetime import datetime
+from pathlib import Path
 
 import aiohttp
 import pytest
 import voluptuous as vol
+import yaml
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.setup import async_setup_component
 
 from custom_components.swiss_transport.const import DOMAIN
-from custom_components.swiss_transport.services import async_register_services
+from custom_components.swiss_transport.services import (
+    GET_CONNECTIONS_SCHEMA,
+    GET_DEPARTURES_SCHEMA,
+    async_register_services,
+)
 
 from .common import (
     BERN,
@@ -52,7 +58,7 @@ async def test_departures_for_a_stop_given_by_name(hass: HomeAssistant, actions:
 
     assert dict(actions.requests(LOCATIONS_URL)[0][1].query) == {"query": "Bern", "type": "station"}
     query = actions.requests(BOARD_URL)[0][1].query
-    assert (query["id"], query["limit"]) == ("8507000", "8")
+    assert (query["id"], query["limit"]) == ("8507000", "10")
     assert "transportations" not in query
 
     assert response["station_id"] == "8507000"
@@ -211,3 +217,36 @@ async def test_registering_the_actions_again_keeps_the_existing_ones(hass: HomeA
     after = hass.services.async_services_for_domain(DOMAIN)
     assert set(after) == {"get_departures", "get_connections"}
     assert all(after[name] is before[name] for name in before)
+
+
+# ------------------------------------------------------ times and defaults
+
+
+async def test_times_are_given_in_the_time_zone_of_home_assistant(hass: HomeAssistant, actions: FakeApi) -> None:
+    """Not in the one of the operating system, which a container often leaves at UTC."""
+    await hass.config.async_set_time_zone("Asia/Tokyo")
+    actions.board = board([departure(4)])
+    actions.connections = connections([connection(6, duration=20)])
+    departures = await _call(hass, "get_departures", station="8507000")
+    assert departures["departures"][0]["departure"] == "2026-11-09T15:04:00+09:00"
+    route = await _call(hass, "get_connections", **{"from": "8507000", "to": "8507100"})
+    assert route["connections"][0]["departure"] == "2026-11-09T15:06:00+09:00"
+    assert route["connections"][0]["arrival"] == "2026-11-09T15:26:00+09:00"
+
+
+async def test_departures_default_to_the_documented_ten(hass: HomeAssistant, actions: FakeApi) -> None:
+    await _call(hass, "get_departures", station="8507000")
+    assert actions.requests(BOARD_URL)[0][1].query["limit"] == "10"
+
+
+def test_action_defaults_agree_with_their_description() -> None:
+    root = Path(__file__).parents[1]
+    described = yaml.safe_load((root / "custom_components" / DOMAIN / "services.yaml").read_text(encoding="utf-8"))
+    assert GET_DEPARTURES_SCHEMA({"station": "Bern"})["limit"] == described["get_departures"]["fields"]["limit"]["default"]
+    assert (
+        GET_CONNECTIONS_SCHEMA({"from": "Bern", "to": "Thun"})["limit"]
+        == described["get_connections"]["fields"]["limit"]["default"]
+    )
+    readme = (root / "README.md").read_text(encoding="utf-8")
+    assert "`limit` (1–40, default 10)" in readme
+    assert "`limit` (1–12, default 6)" in readme

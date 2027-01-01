@@ -20,6 +20,7 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry, async_
 
 from .common import (
     BOARD_ENTITY,
+    BOARD_URL,
     CONNECTIONS_URL,
     NOW,
     ROUTE_ENTITY,
@@ -392,3 +393,48 @@ async def test_blueprint_reads_a_departure_board_too(hass: HomeAssistant, freeze
 
     assert _message(hass, stop(), stop(cancelled=True)) == "07:06 S → Thun: cancelled"
     assert _message(hass, stop(), stop(platform="5", platform_changed=True, delay=3)) == "07:06 S → Thun: platform 5, +3 min"
+
+
+# ----------------------------- a board that was unloaded is not polled again
+
+
+async def test_reloaded_board_is_not_polled_twice_because_a_route_follows_it(
+    hass: HomeAssistant, api: FakeApi, freezer
+) -> None:
+    board_entry = await setup(hass, add_board(hass))
+    await setup(hass, add_connection(hass))
+    old = board_entry.runtime_data
+    assert await hass.config_entries.async_reload(board_entry.entry_id)
+    await hass.async_block_till_done()
+    assert board_entry.runtime_data is not old
+
+    asked = len(api.requests(BOARD_URL))
+    await poll(hass, freezer)
+    await poll(hass, freezer)
+    assert len(api.requests(BOARD_URL)) == asked + 2  # the new board alone
+
+
+async def test_route_lets_go_of_an_unloaded_board_while_its_own_search_fails(
+    hass: HomeAssistant, api: FakeApi, freezer
+) -> None:
+    board_entry = await setup(hass, add_board(hass))
+    await setup(hass, add_connection(hass))
+    api.fail["connections"] = 429
+    assert await hass.config_entries.async_unload(board_entry.entry_id)
+    await hass.async_block_till_done()
+    asked = len(api.requests(BOARD_URL))
+    await poll(hass, freezer, 301)
+    await poll(hass, freezer, 301)
+    assert len(api.requests(BOARD_URL)) == asked
+
+
+async def test_route_finds_the_reloaded_board_again(hass: HomeAssistant, api: FakeApi, freezer) -> None:
+    api.board = board([departure(6, "IC", "6", "Brig", cancelled=True)])
+    board_entry = await setup(hass, add_board(hass))
+    await setup(hass, add_connection(hass))
+    assert _next(hass)["cancelled"] is True
+    assert await hass.config_entries.async_reload(board_entry.entry_id)
+    await hass.async_block_till_done()
+    await poll(hass, freezer, 301)
+    assert _next(hass)["cancelled"] is True
+    assert len(board_entry.runtime_data._listeners) == 2  # the board's sensor and the route

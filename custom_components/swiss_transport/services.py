@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import asyncio
 import time
-from datetime import datetime, timezone
+from datetime import datetime
 from typing import Any, NoReturn
 
 import aiohttp
@@ -22,6 +22,7 @@ import aiohttp
 from homeassistant.core import HomeAssistant, ServiceCall, ServiceResponse, SupportsResponse
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import config_validation as cv
+from homeassistant.util import dt as dt_util
 
 try:  # Home Assistant 2026.10 and newer validate with probatio
     import probatio as vol
@@ -30,7 +31,6 @@ except ImportError:  # pragma: no cover - older Home Assistant
 
 from .const import (
     DEFAULT_CONNECTION_LIMIT,
-    DEFAULT_LIMIT,
     DEFAULT_LINE_LABEL,
     DOMAIN,
     MAX_CONNECTION_LIMIT,
@@ -48,11 +48,14 @@ ATTR_LIMIT = "limit"
 ATTR_TRANSPORTATIONS = "transportations"
 
 MAX_BOARD_LIMIT = 40
+# How many departures the action returns when `limit` is left out, as its
+# description and the README say. Not the DEFAULT_LIMIT of a board sensor.
+DEFAULT_ACTION_LIMIT = 10
 
 GET_DEPARTURES_SCHEMA = vol.Schema(
     {
         vol.Required(ATTR_STATION): cv.string,
-        vol.Optional(ATTR_LIMIT, default=DEFAULT_LIMIT): vol.All(vol.Coerce(int), vol.Range(min=1, max=MAX_BOARD_LIMIT)),
+        vol.Optional(ATTR_LIMIT, default=DEFAULT_ACTION_LIMIT): vol.All(vol.Coerce(int), vol.Range(min=1, max=MAX_BOARD_LIMIT)),
         vol.Optional(ATTR_TRANSPORTATIONS): vol.All(cv.ensure_list, [vol.In(TRANSPORT_TYPES)]),
     }
 )
@@ -71,7 +74,8 @@ GET_CONNECTIONS_SCHEMA = vol.Schema(
 def _iso(ts: int | None) -> str | None:
     if ts is None:
         return None
-    return datetime.fromtimestamp(ts, tz=timezone.utc).astimezone().isoformat()
+    # Home Assistant's time zone, not the one of the operating system.
+    return dt_util.as_local(dt_util.utc_from_timestamp(ts)).isoformat()
 
 
 def _in_minutes(ts: int | None, now: float) -> int | None:

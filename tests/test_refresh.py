@@ -12,7 +12,13 @@ from homeassistant.const import STATE_UNAVAILABLE
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import issue_registry as ir
 
-from custom_components.swiss_transport.const import CONF_LIMIT, CONF_OJP_TOKEN, DOMAIN, OJP_ENDPOINT
+from custom_components.swiss_transport.const import (
+    CONF_LIMIT,
+    CONF_OJP_TOKEN,
+    DOMAIN,
+    GEOCODE_RETRY_SECONDS,
+    OJP_ENDPOINT,
+)
 from custom_components.swiss_transport.coordinator import NOMINATIM_URL
 
 from .common import (
@@ -77,10 +83,10 @@ async def test_geocoder_is_asked_politely_and_only_until_it_answers(hass: HomeAs
     assert _attrs(hass)["address"] is None
 
     api.fail.clear()
-    await poll(hass, freezer)
+    await poll(hass, freezer, GEOCODE_RETRY_SECONDS)
     assert _attrs(hass)["address"] == "Bahnhofplatz, 3011 Bern"
 
-    await poll(hass, freezer)
+    await poll(hass, freezer, GEOCODE_RETRY_SECONDS)
     requests = api.requests(NOMINATIM_URL)
     assert len(requests) == 2
     assert (requests[0][1].query["lat"], requests[0][1].query["lon"]) == ("46.949", "7.439")
@@ -561,3 +567,41 @@ async def test_same_minute_that_cannot_be_told_apart(hass: HomeAssistant, api: F
     rows = hass.states.get(BOARD_ENTITY).attributes["departures"]
     assert all("direction_id" not in row for row in rows)
     assert rows[2].get("delay") in (None, 0)
+
+
+# ------------------------------------------------- address: asked sparingly
+
+
+async def test_station_without_an_address_is_not_asked_for_again(hass: HomeAssistant, api: FakeApi, freezer) -> None:
+    api.address = {"address": {"country": "Schweiz"}}
+    await setup(hass, add_board(hass))
+    assert _attrs(hass)["address"] is None
+    for _ in range(3):
+        await poll(hass, freezer)
+    await poll(hass, freezer, 24 * 3600)
+    assert len(api.requests(NOMINATIM_URL)) == 1
+
+
+async def test_failed_address_lookup_is_repeated_only_hours_later(hass: HomeAssistant, api: FakeApi, freezer) -> None:
+    api.fail["geocode"] = TimeoutError()
+    await setup(hass, add_board(hass))
+    for _ in range(5):
+        await poll(hass, freezer)
+    assert len(api.requests(NOMINATIM_URL)) == 1
+    assert hass.states.get(BOARD_ENTITY).state != STATE_UNAVAILABLE
+
+    api.fail.clear()
+    await poll(hass, freezer, GEOCODE_RETRY_SECONDS)
+    assert len(api.requests(NOMINATIM_URL)) == 2
+    assert _attrs(hass)["address"] == "Bahnhofplatz, 3011 Bern"
+
+
+@pytest.mark.parametrize("answer", [[], None, "busy", 7, {"address": "Bern"}, {"address": ["Bern"]}, {"error": "Unable to geocode"}])
+async def test_unexpected_geocoder_answer_leaves_the_board_alone(hass: HomeAssistant, api: FakeApi, freezer, answer) -> None:
+    api.address = answer
+    await setup(hass, add_board(hass))
+    assert hass.states.get(BOARD_ENTITY).state == state_time(4)
+    assert _attrs(hass)["address"] is None
+    await poll(hass, freezer)
+    assert hass.states.get(BOARD_ENTITY).state != STATE_UNAVAILABLE
+    assert len(api.requests(NOMINATIM_URL)) == 1

@@ -4,7 +4,8 @@
 - depart: show the timetable departing at the selected time.
 - arrive: show the timetable arriving by the selected time.
 
-Created once (owned by the first-loaded entry); restored across restarts.
+Created once (owned by the first-loaded entry, see controls.py); restored
+across restarts.
 """
 from __future__ import annotations
 
@@ -16,12 +17,11 @@ from homeassistant.helpers.restore_state import RestoreEntity
 
 from .const import (
     CONTROL_MODE_UNIQUE,
-    CONTROLS_OWNER,
     MODE_ENTITY_ID,
     MODE_LIVE,
     MODES,
 )
-from .controls import controls_device_info
+from .controls import async_setup_control, controls_device_info
 
 
 # A local control without any I/O: no limit needed.
@@ -31,12 +31,7 @@ PARALLEL_UPDATES = 0
 async def async_setup_entry(
     hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback
 ) -> None:
-    # Singleton: only the entry that owns the controls creates it.
-    owner = hass.data.get(CONTROLS_OWNER)
-    if owner is not None and owner != entry.entry_id:
-        return
-    hass.data[CONTROLS_OWNER] = entry.entry_id
-    async_add_entities([SwissTransportModeSelect(hass, entry)])
+    async_setup_control(hass, entry, "select", SwissTransportModeSelect, async_add_entities)
 
 
 class SwissTransportModeSelect(RestoreEntity, SelectEntity):

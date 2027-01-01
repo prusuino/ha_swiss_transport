@@ -40,6 +40,7 @@ from .const import (
     DEFAULT_LINE_LABEL,
     DOMAIN,
     FETCH_TIMEOUT_SECONDS,
+    GEOCODE_RETRY_SECONDS,
     LINE_LABEL_NUMBER,
     LINE_LABEL_CATEGORY,
     OJP_ENDPOINT,
@@ -58,12 +59,17 @@ NOMINATIM_URL = "https://nominatim.openstreetmap.org/reverse"
 _GEOCODE_HEADERS = {"User-Agent": "ha-swiss-transport (Home Assistant integration)"}
 
 
+class GeocodeError(Exception):
+    """The reverse geocoder did not answer, or not in the expected form."""
+
+
 async def async_reverse_geocode(hass: HomeAssistant, lat: float, lon: float) -> str | None:
     """Resolve a station's coordinates to a short human address
-    ('Hirschengraben, 3011 Bern') via OpenStreetMap Nominatim. Called at
-    most once per station (cached in the coordinator), so it stays well
-    within Nominatim's usage policy. Returns None on any failure — the card
-    simply omits the line then."""
+    ('Hirschengraben, 3011 Bern') via OpenStreetMap Nominatim. Returns None
+    when the answer names no road or place there: that will not change, so
+    the caller need not ask again. Raises GeocodeError on any failure, an
+    answer in an unexpected form included; the caller asks again much later,
+    so it stays well within Nominatim's usage policy."""
     session = async_get_clientsession(hass)
     params = {
         "lat": f"{lat}",
@@ -78,14 +84,20 @@ async def async_reverse_geocode(hass: HomeAssistant, lat: float, lon: float) -> 
         ) as resp:
             resp.raise_for_status()
             data = await resp.json(content_type=None)
-    except Exception:  # noqa: BLE001 - geocoding is best-effort, never fatal
-        return None
-    addr = data.get("address") or {}
-    road = addr.get("road") or addr.get("pedestrian") or addr.get("neighbourhood")
-    postcode = addr.get("postcode")
-    town = addr.get("town") or addr.get("city") or addr.get("village") or addr.get("municipality")
-    place = " ".join(p for p in [postcode, town] if p).strip()
-    parts = [p for p in [road, place] if p]
+        if not isinstance(data, dict) or "error" in data:
+            raise GeocodeError
+        addr = data.get("address") or {}
+        if not isinstance(addr, dict):
+            raise GeocodeError
+        road = addr.get("road") or addr.get("pedestrian") or addr.get("neighbourhood")
+        postcode = addr.get("postcode")
+        town = addr.get("town") or addr.get("city") or addr.get("village") or addr.get("municipality")
+        place = " ".join(str(p) for p in [postcode, town] if p).strip()
+        parts = [str(p) for p in [road, place] if p]
+    except GeocodeError:
+        raise
+    except Exception as err:  # noqa: BLE001 - geocoding is best-effort, never fatal
+        raise GeocodeError from err
     return ", ".join(parts) or None
 
 
@@ -839,7 +851,11 @@ class SwissTransportCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         )
         self._entry = entry
         self.issues = IssueReporter(hass, entry.entry_id)
-        self._address: str | None = None  # resolved once, then cached
+        # The station address: asked for once. "No address there" is an answer
+        # too; only a failed request is repeated, and only hours later.
+        self._address: str | None = None
+        self._address_resolved = False
+        self._address_retry_at: datetime | None = None
         # True after the OJP token was rejected and the warning was logged;
         # cleared as soon as the token is accepted again.
         self._ojp_auth_failed = False
@@ -970,13 +986,21 @@ class SwissTransportCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if wanted:
             self._filter_directions(result, wanted, limit)
 
-        # Resolve the station address once (best-effort). Retried on later
-        # polls only until it succeeds, so a transient geocoder hiccup isn't
+        # Resolve the station address once (best-effort). A failed request is
+        # repeated after GEOCODE_RETRY_SECONDS, so a geocoder hiccup isn't
         # permanent but Nominatim is never hammered.
-        if self._address is None and result.get("latitude") is not None:
-            self._address = await async_reverse_geocode(
-                self.hass, result["latitude"], result["longitude"]
-            )
+        now = dt_util.utcnow()
+        if (
+            not self._address_resolved
+            and result.get("latitude") is not None
+            and result.get("longitude") is not None
+            and (self._address_retry_at is None or now >= self._address_retry_at)
+        ):
+            try:
+                self._address = await async_reverse_geocode(self.hass, result["latitude"], result["longitude"])
+                self._address_resolved = True
+            except GeocodeError:
+                self._address_retry_at = now + timedelta(seconds=GEOCODE_RETRY_SECONDS)
         result["address"] = self._address
         return result
 

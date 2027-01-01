@@ -22,6 +22,10 @@ CONNECTION_UPDATE_INTERVAL_SECONDS = 300
 RATE_LIMIT_BACKOFF_SECONDS = 1800
 # /connections answered in up to 36.5 s in measurements; 30 s cut those off.
 FETCH_TIMEOUT_SECONDS = 45
+# A reverse geocoding request that failed is repeated only after this long; a
+# station keeps its place, so nothing is lost by waiting, and OpenStreetMap
+# Nominatim asks its users to keep requests rare.
+GEOCODE_RETRY_SECONDS = 6 * 3600
 
 # How many upcoming departures to fetch/show by default.
 DEFAULT_LIMIT = 8
@@ -109,12 +113,15 @@ TRANSPORT_TYPES = [
 
 # Global dashboard time controls — a single datetime + mode selector that every
 # card can follow, letting you look up the timetable for any moment (and as a
-# departure or arrival time). Created once, owned by the first-loaded entry.
+# departure or arrival time). Created once, owned by the first-loaded entry and
+# taken over by another loaded entry when that one is unloaded.
 CONTROL_TIME_UNIQUE = f"{DOMAIN}_time"
 CONTROL_MODE_UNIQUE = f"{DOMAIN}_mode"
 TIME_ENTITY_ID = "datetime.swiss_transport_time"
 MODE_ENTITY_ID = "select.swiss_transport_mode"
 CONTROLS_OWNER = f"{DOMAIN}_controls_owner"
+# entry id -> platform -> a callback that creates the control in that entry
+CONTROLS_ADDERS = f"{DOMAIN}_controls_adders"
 
 MODE_LIVE = "live"        # live board / next connections, now (with real-time)
 MODE_DEPART = "depart"    # timetable departing at the selected time

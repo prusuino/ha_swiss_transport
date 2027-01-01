@@ -1,8 +1,8 @@
 """Global date/time control for the dashboard.
 
 A single datetime entity every card can follow to look up the timetable for a
-chosen moment. Created once (owned by the first-loaded entry); its value is
-restored across restarts.
+chosen moment. Created once (owned by the first-loaded entry, see controls.py);
+its value is restored across restarts.
 """
 from __future__ import annotations
 
@@ -15,8 +15,8 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.restore_state import RestoreEntity
 from homeassistant.util import dt as dt_util
 
-from .const import CONTROL_TIME_UNIQUE, CONTROLS_OWNER, DOMAIN, TIME_ENTITY_ID
-from .controls import controls_device_info
+from .const import CONTROL_TIME_UNIQUE, TIME_ENTITY_ID
+from .controls import async_setup_control, controls_device_info
 
 
 # A local control without any I/O: no limit needed.
@@ -26,12 +26,7 @@ PARALLEL_UPDATES = 0
 async def async_setup_entry(
     hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback
 ) -> None:
-    # Singleton: only the first entry to reach here creates the control.
-    owner = hass.data.get(CONTROLS_OWNER)
-    if owner is not None and owner != entry.entry_id:
-        return
-    hass.data[CONTROLS_OWNER] = entry.entry_id
-    async_add_entities([SwissTransportTime(hass, entry)])
+    async_setup_control(hass, entry, "datetime", SwissTransportTime, async_add_entities)
 
 
 class SwissTransportTime(RestoreEntity, DateTimeEntity):
